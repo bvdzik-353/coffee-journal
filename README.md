@@ -4,8 +4,9 @@ A local-first coffee brewing journal built with React, TypeScript, and Vite. Bre
 
 ## Features
 
+- Centered Home screen with separate Beans, Grinders, Brew, and Recipes sections
 - Brew timer with recipe scaling and grind-setting notes
-- Coffee bean and grinder catalog
+- Coffee bean and grinder catalogs; create and edit custom recipes
 - Brew journal and local JSON backup/restore
 - Installable Progressive Web App
 

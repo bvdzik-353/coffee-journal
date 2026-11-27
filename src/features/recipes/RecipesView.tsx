@@ -1,0 +1,297 @@
+import { useState, type FormEvent } from 'react';
+import { Pencil, Plus, Save, X } from 'lucide-react';
+import type { BrewMethodId, BrewRecipe, BrewStep } from '../../domain/types';
+
+interface RecipesViewProps {
+  recipes: BrewRecipe[];
+  onSaveRecipe: (recipe: BrewRecipe) => Promise<void>;
+}
+
+interface RecipeStepForm {
+  id: string;
+  label: string;
+  durationSec: string;
+  pourDurationSec: string;
+  targetWaterGrams: string;
+  tip: string;
+}
+
+const METHODS: { id: BrewMethodId; label: string }[] = [
+  { id: 'v60', label: 'V60' },
+  { id: 'aeropress', label: 'AeroPress' },
+  { id: 'chemex', label: 'Chemex' },
+  { id: 'french-press', label: 'French Press' },
+  { id: 'other', label: 'Other' },
+];
+
+function createStep(targetWaterGrams = '250'): RecipeStepForm {
+  return {
+    id: crypto.randomUUID(),
+    label: '',
+    durationSec: '30',
+    pourDurationSec: '',
+    targetWaterGrams,
+    tip: '',
+  };
+}
+
+function toStepForm(step: BrewStep): RecipeStepForm {
+  return {
+    id: step.id,
+    label: step.label,
+    durationSec: String(step.durationSec),
+    pourDurationSec: step.pourDurationSec === undefined ? '' : String(step.pourDurationSec),
+    targetWaterGrams: String(step.targetWaterGrams),
+    tip: step.tip ?? '',
+  };
+}
+
+export function RecipesView({ recipes, onSaveRecipe }: RecipesViewProps) {
+  const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [author, setAuthor] = useState('');
+  const [method, setMethod] = useState<BrewMethodId>('v60');
+  const [coffeeGrams, setCoffeeGrams] = useState('15');
+  const [waterGrams, setWaterGrams] = useState('250');
+  const [waterTempC, setWaterTempC] = useState('');
+  const [steps, setSteps] = useState<RecipeStepForm[]>(() => [createStep()]);
+  const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const resetForm = () => {
+    setEditingRecipeId(null);
+    setName('');
+    setAuthor('');
+    setMethod('v60');
+    setCoffeeGrams('15');
+    setWaterGrams('250');
+    setWaterTempC('');
+    setSteps([createStep()]);
+    setFormError('');
+  };
+
+  const handleEdit = (recipe: BrewRecipe) => {
+    if (recipe.isBuiltIn) return;
+    setEditingRecipeId(recipe.id);
+    setName(recipe.name);
+    setAuthor(recipe.author ?? '');
+    setMethod(recipe.method);
+    setCoffeeGrams(String(recipe.baseCoffeeGrams));
+    setWaterGrams(String(recipe.baseWaterGrams));
+    setWaterTempC(recipe.waterTempC === undefined ? '' : String(recipe.waterTempC));
+    setSteps(recipe.steps.map(toStepForm));
+    setFormError('');
+  };
+
+  const updateStep = (id: string, patch: Partial<RecipeStepForm>) => {
+    setSteps((current) => current.map((step) => (step.id === id ? { ...step, ...patch } : step)));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const baseCoffeeGrams = Number(coffeeGrams);
+    const baseWaterGrams = Number(waterGrams);
+    const parsedTemp = waterTempC.trim() ? Number(waterTempC) : undefined;
+
+    if (!name.trim() || !Number.isFinite(baseCoffeeGrams) || baseCoffeeGrams <= 0 ||
+      !Number.isFinite(baseWaterGrams) || baseWaterGrams <= 0 ||
+      (parsedTemp !== undefined && (!Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 100))) {
+      setFormError('Enter a recipe name, positive coffee and water amounts, and a valid temperature (0–100°C).');
+      return;
+    }
+    if (steps.length === 0) {
+      setFormError('Add at least one recipe step.');
+      return;
+    }
+
+    const parsedSteps: BrewStep[] = [];
+    let previousTarget = 0;
+    for (const step of steps) {
+      const durationSec = Number(step.durationSec);
+      const targetWaterGrams = Number(step.targetWaterGrams);
+      const pourDurationSec = step.pourDurationSec.trim() ? Number(step.pourDurationSec) : undefined;
+      if (
+        !step.label.trim() ||
+        !Number.isFinite(durationSec) ||
+        durationSec <= 0 ||
+        !Number.isFinite(targetWaterGrams) ||
+        targetWaterGrams < previousTarget ||
+        targetWaterGrams > baseWaterGrams ||
+        (pourDurationSec !== undefined &&
+          (!Number.isFinite(pourDurationSec) || pourDurationSec < 0 || pourDurationSec > durationSec))
+      ) {
+        setFormError('Check each step: labels, duration, pour time, and rising water targets must be valid.');
+        return;
+      }
+
+      parsedSteps.push({
+        id: step.id,
+        label: step.label.trim(),
+        durationSec,
+        pourDurationSec,
+        targetWaterGrams,
+        tip: step.tip.trim() || undefined,
+      });
+      previousTarget = targetWaterGrams;
+    }
+
+    if (parsedSteps[parsedSteps.length - 1].targetWaterGrams !== baseWaterGrams) {
+      setFormError('The final step water target must match the recipe water amount.');
+      return;
+    }
+
+    const recipe: BrewRecipe = {
+      id: editingRecipeId ?? crypto.randomUUID(),
+      name: name.trim(),
+      author: author.trim() || undefined,
+      method,
+      isBuiltIn: false,
+      baseCoffeeGrams,
+      baseWaterGrams,
+      waterTempC: parsedTemp,
+      steps: parsedSteps,
+    };
+
+    setIsSaving(true);
+    setFormError('');
+    try {
+      await onSaveRecipe(recipe);
+      resetForm();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not save recipe.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const builtInRecipes = recipes.filter((recipe) => recipe.isBuiltIn);
+  const customRecipes = recipes.filter((recipe) => !recipe.isBuiltIn);
+
+  return (
+    <div>
+      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Recipes</h1>
+
+      <form className="card" onSubmit={(event) => void handleSubmit(event)}>
+        <div style={{ fontWeight: 700, marginBottom: '0.75rem' }}>
+          {editingRecipeId ? 'Edit Recipe' : 'Add Recipe'}
+        </div>
+        <div className="recipe-form-grid">
+          <label>
+            Recipe Name *
+            <input className="input-field" required value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label>
+            Author
+            <input className="input-field" value={author} onChange={(event) => setAuthor(event.target.value)} />
+          </label>
+          <label>
+            Method
+            <select className="input-field" value={method} onChange={(event) => setMethod(event.target.value as BrewMethodId)}>
+              {METHODS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+          <label>
+            Coffee [g] *
+            <input className="input-field" type="number" min="0.1" step="0.1" required value={coffeeGrams} onChange={(event) => setCoffeeGrams(event.target.value)} />
+          </label>
+          <label>
+            Water [g] *
+            <input className="input-field" type="number" min="0.1" step="0.1" required value={waterGrams} onChange={(event) => setWaterGrams(event.target.value)} />
+          </label>
+          <label>
+            Water Temperature [°C]
+            <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempC} onChange={(event) => setWaterTempC(event.target.value)} />
+          </label>
+        </div>
+
+        <div style={{ fontWeight: 700, margin: '1rem 0 0.6rem' }}>Steps</div>
+        {steps.map((step, index) => (
+          <fieldset className="recipe-step" key={step.id}>
+            <legend>Step {index + 1}</legend>
+            <div className="recipe-form-grid">
+              <label>
+                Name *
+                <input className="input-field" required value={step.label} onChange={(event) => updateStep(step.id, { label: event.target.value })} />
+              </label>
+              <label>
+                Duration [s] *
+                <input className="input-field" type="number" min="0.1" step="0.1" required value={step.durationSec} onChange={(event) => updateStep(step.id, { durationSec: event.target.value })} />
+              </label>
+              <label>
+                Pour Duration [s]
+                <input className="input-field" type="number" min="0" step="0.1" value={step.pourDurationSec} onChange={(event) => updateStep(step.id, { pourDurationSec: event.target.value })} />
+              </label>
+              <label>
+                Target Water [g] *
+                <input className="input-field" type="number" min="0" step="0.1" required value={step.targetWaterGrams} onChange={(event) => updateStep(step.id, { targetWaterGrams: event.target.value })} />
+              </label>
+              <label className="recipe-step-tip">
+                Tip
+                <input className="input-field" value={step.tip} onChange={(event) => updateStep(step.id, { tip: event.target.value })} />
+              </label>
+            </div>
+            <button type="button" className="btn-secondary" disabled={steps.length === 1} onClick={() => setSteps((current) => current.filter((item) => item.id !== step.id))}>
+              Remove step
+            </button>
+          </fieldset>
+        ))}
+
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setSteps((current) => [...current, createStep(current[current.length - 1]?.targetWaterGrams ?? waterGrams)])}
+          >
+            <Plus size={18} />
+            <span>Add Step</span>
+          </button>
+          <button type="submit" className="btn-primary" disabled={isSaving}>
+            <Save size={18} />
+            <span>{isSaving ? 'Saving…' : editingRecipeId ? 'Save Recipe' : 'Create Recipe'}</span>
+          </button>
+          {editingRecipeId && (
+            <button type="button" className="btn-secondary" onClick={resetForm}>
+              <X size={18} />
+              <span>Cancel</span>
+            </button>
+          )}
+        </div>
+        {formError && <p role="alert" style={{ color: 'var(--primary)' }}>{formError}</p>}
+      </form>
+
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Your Recipes ({customRecipes.length})</h2>
+        {customRecipes.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No custom recipes yet.</p>
+        ) : customRecipes.map((recipe) => (
+          <article className="recipe-list-item" key={recipe.id}>
+            <div>
+              <strong>{recipe.name}</strong>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                {[recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+              </div>
+            </div>
+            <button type="button" className="btn-secondary" onClick={() => handleEdit(recipe)} aria-label={`Edit ${recipe.name}`}>
+              <Pencil size={16} />
+            </button>
+          </article>
+        ))}
+      </section>
+
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-in Recipes ({builtInRecipes.length})</h2>
+        {builtInRecipes.map((recipe) => (
+          <article className="recipe-list-item" key={recipe.id}>
+            <div>
+              <strong>{recipe.name}</strong>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                {[recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+              </div>
+            </div>
+            <span className="badge">Built-in</span>
+          </article>
+        ))}
+      </section>
+    </div>
+  );
+}
