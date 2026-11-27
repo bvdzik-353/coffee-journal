@@ -27,6 +27,7 @@ npx vitest run src/domain/timer.test.ts -t "name"  # single test
 - `tsconfig.app.json` sets `verbatimModuleSyntax` (use `import type`), `erasableSyntaxOnly` (no `enum`, `namespace`, or constructor parameter properties), and `noUnusedLocals`/`noUnusedParameters`.
 - Imports are relative (no path aliases). Global CSS classes (`card`, `btn-primary`, `input-field`, `btn-secondary`) come from `src/index.css`; components mix them with inline styles.
 - `vite.config.ts` hardcodes `base: '/coffee-journal/'`, and the PWA manifest `start_url`/`scope` match it. New asset or link URLs must include that base path.
+- Without `VITE_SUPABASE_*` at build time, Vite constant-folds `isCloudConfigured` to `false` and tree-shakes the entire auth UI. A local `npm run build` therefore does not include or exercise password/recovery code; use a `.env` for runtime checks or rely on `tsc` plus the deployed build.
 
 ## Architecture
 

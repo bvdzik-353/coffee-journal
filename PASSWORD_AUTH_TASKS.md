@@ -252,3 +252,14 @@ Format wpisu (dopisuj na dole po każdym zadaniu, także przy przerwaniu):
   `npm run build` — `tsc -b` + Vite OK.
 - Następny krok: commit + push po zgodzie użytkownika; potem ponowny test logowania.
 - Otwarte pytania: brak.
+
+### 2026-11-27 22:57 — agent
+- Zrobione: reset hasła pokazuje teraz rzeczywisty komunikat błędu Supabase zamiast ogólnego
+  „Could not send the reset email right now”, żeby zdiagnozować nieudaną wysyłkę.
+- Ustalenie: bez `VITE_SUPABASE_*` Vite constant-folds `isCloudConfigured` i usuwa cały UI auth
+  z lokalnego builda; to nie jest błąd, tylko dead-code elimination. Dopisane do `AGENTS.md`.
+- Zmienione pliki: `src/ui/AccountPanel.tsx`, `AGENTS.md`, `PASSWORD_AUTH_TASKS.md`.
+- Testy: `npm test` — 8 plików / 26 testów OK; `npm run lint` — bez błędów;
+  `npm run build` — `tsc -b` + Vite OK.
+- Następny krok: push po zgodzie; użytkownik sprawdza Redirect URLs i limit e-maili Supabase.
+- Otwarte pytania: jaki dokładnie błąd zwraca Supabase po ponowieniu resetu.
