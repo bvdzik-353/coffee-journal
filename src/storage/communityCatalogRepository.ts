@@ -1,0 +1,107 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type {
+  CommunityCatalogEntry,
+  CommunityCatalogKind,
+  CommunityCatalogSubmission,
+  SharedCoffeeBean,
+  SharedBrewMethod,
+  SharedGrinder,
+} from '../domain/communityCatalog';
+
+export async function getCommunityCatalog(client: SupabaseClient): Promise<CommunityCatalogEntry[]> {
+  const { data, error } = await client
+    .from('community_catalog_entries')
+    .select('id,kind,payload,created_at,updated_at')
+    .order('kind')
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []) as CommunityCatalogEntry[];
+}
+
+export async function getMyCatalogSubmissions(
+  client: SupabaseClient
+): Promise<CommunityCatalogSubmission[]> {
+  const { data, error } = await client
+    .from('community_catalog_submissions')
+    .select('id,submitted_by,kind,target_entry_id,payload,status,review_note,created_at,reviewed_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as CommunityCatalogSubmission[];
+}
+
+export async function getPendingCatalogSubmissions(
+  client: SupabaseClient
+): Promise<CommunityCatalogSubmission[]> {
+  const { data, error } = await client
+    .from('community_catalog_submissions')
+    .select('id,submitted_by,kind,target_entry_id,payload,status,review_note,created_at,reviewed_at')
+    .eq('status', 'pending')
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []) as CommunityCatalogSubmission[];
+}
+
+export async function submitCommunityCatalogItem(
+  client: SupabaseClient,
+  kind: CommunityCatalogKind,
+  payload: Record<string, unknown>,
+  targetEntryId?: string
+): Promise<void> {
+  const { error } = await client.rpc('submit_catalog_item', {
+    p_kind: kind,
+    p_payload: payload,
+    p_target_entry_id: targetEntryId ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function reviewCommunityCatalogSubmission(
+  client: SupabaseClient,
+  submissionId: string,
+  decision: 'approved' | 'rejected',
+  reviewNote: string
+): Promise<void> {
+  const { error } = await client.rpc('review_catalog_submission', {
+    p_submission_id: submissionId,
+    p_decision: decision,
+    p_review_note: reviewNote,
+  });
+  if (error) throw error;
+}
+
+export function toSharedBrewMethods(entries: CommunityCatalogEntry[]): SharedBrewMethod[] {
+  const methodByKey = new Map<string, SharedBrewMethod>();
+  for (const entry of entries) {
+    if (entry.kind !== 'brew_method') continue;
+    const key = entry.payload.method_key;
+    const name = entry.payload.name;
+    if (typeof key === 'string' && typeof name === 'string') {
+      methodByKey.set(key, { id: key, name });
+    }
+  }
+  return Array.from(methodByKey.values()).sort((left, right) => left.name.localeCompare(right.name));
+}
+
+export function toSharedGrinders(entries: CommunityCatalogEntry[]): SharedGrinder[] {
+  return entries.flatMap((entry) => {
+    if (entry.kind !== 'grinder') return [];
+    const brand = entry.payload.brand;
+    const model = entry.payload.model;
+    const type = entry.payload.type;
+    if (typeof brand !== 'string' || typeof model !== 'string' || (type !== 'hand' && type !== 'electric')) {
+      return [];
+    }
+
+    return [{ id: entry.id, brand, model, type }];
+  });
+}
+
+export function toSharedCoffeeBeans(entries: CommunityCatalogEntry[]): SharedCoffeeBean[] {
+  return entries.flatMap((entry) => {
+    if (entry.kind !== 'coffee_bean') return [];
+    const name = entry.payload.name;
+    const roaster = entry.payload.roaster;
+    if (typeof name !== 'string') return [];
+    return [{ id: entry.id, name, roaster: typeof roaster === 'string' ? roaster : undefined }];
+  });
+}

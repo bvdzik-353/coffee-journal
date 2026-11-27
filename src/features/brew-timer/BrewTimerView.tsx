@@ -4,11 +4,14 @@ import { computeBrewState } from '../../domain/brewCalculator';
 import { getGrinderDisplayName, GRINDER_PRESETS, parseGrindSetting } from '../../domain/grinders';
 import { elapsedSecondsSince } from '../../domain/timer';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
+import type { SharedCoffeeBean, SharedGrinder } from '../../domain/communityCatalog';
 
 interface BrewTimerViewProps {
   recipes: BrewRecipe[];
   coffees: CoffeeBean[];
   grinders: Grinder[];
+  sharedGrinders?: SharedGrinder[];
+  sharedBeans?: SharedCoffeeBean[];
   onSaveBrew: (entry: BrewLogEntry) => Promise<void>;
 }
 
@@ -23,10 +26,13 @@ export function BrewTimerView({
   recipes,
   coffees,
   grinders,
+  sharedGrinders = [],
+  sharedBeans = [],
   onSaveBrew,
 }: BrewTimerViewProps) {
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(recipes[0]?.id ?? '');
   const [selectedCoffeeId, setSelectedCoffeeId] = useState<string>('');
+  const [selectedCommunityBeanId, setSelectedCommunityBeanId] = useState('');
   const [selectedGrinderOption, setSelectedGrinderOption] = useState<string>('');
   const [coffeeGrams, setCoffeeGrams] = useState<number>(recipes[0]?.baseCoffeeGrams ?? 15);
   const [grindSetting, setGrindSetting] = useState<string>('');
@@ -44,8 +50,13 @@ export function BrewTimerView({
   );
   const selectedGrinderPreset = useMemo(() => {
     if (!selectedGrinderOption.startsWith('preset:')) return undefined;
-    return GRINDER_PRESETS.find((preset) => preset.id === selectedGrinderOption.slice('preset:'.length));
-  }, [selectedGrinderOption]);
+    return [...GRINDER_PRESETS, ...sharedGrinders.filter((shared) =>
+      !GRINDER_PRESETS.some((preset) =>
+        preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
+        preset.model.toLowerCase() === shared.model.toLowerCase()
+      )
+    )].find((preset) => preset.id === selectedGrinderOption.slice('preset:'.length));
+  }, [selectedGrinderOption, sharedGrinders]);
 
   useEffect(() => {
     const startedAt = timerStartedAtRef.current;
@@ -117,6 +128,7 @@ export function BrewTimerView({
       createdAt: new Date().toISOString(),
       recipeId: selectedRecipe.id,
       coffeeId: selectedCoffeeId || undefined,
+      communityBeanId: selectedCommunityBeanId || undefined,
       grinderId: selectedSavedGrinder?.id,
       grinderPresetId: selectedGrinderPreset?.id,
       grinderName: selectedGrinderPreset
@@ -207,6 +219,25 @@ export function BrewTimerView({
           </label>
 
           <label style={{ fontWeight: 600 }}>
+            Community Coffee (optional)
+            <select
+              className="input-field"
+              value={selectedCommunityBeanId}
+              onChange={(e) => {
+                setSelectedCommunityBeanId(e.target.value);
+                setSavedNotice(false);
+              }}
+            >
+              <option value="">— None selected —</option>
+              {sharedBeans.map((bean) => (
+                <option key={bean.id} value={bean.id}>
+                  {bean.name} {bean.roaster ? `(${bean.roaster})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
             Grinder (optional)
             <select
               className="input-field"
@@ -219,20 +250,39 @@ export function BrewTimerView({
               }}
             >
               <option value="">— None selected —</option>
-              <optgroup label="Hand grinders">
+              <optgroup label="Built-in hand grinders">
                 {GRINDER_PRESETS.filter((preset) => preset.type === 'hand').map((preset) => (
                   <option key={preset.id} value={`preset:${preset.id}`}>
                     {getGrinderDisplayName(preset)}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Electric grinders">
+              <optgroup label="Built-in electric grinders">
                 {GRINDER_PRESETS.filter((preset) => preset.type === 'electric').map((preset) => (
                   <option key={preset.id} value={`preset:${preset.id}`}>
                     {getGrinderDisplayName(preset)}
                   </option>
                 ))}
               </optgroup>
+              {sharedGrinders.filter((shared) =>
+                !GRINDER_PRESETS.some((preset) =>
+                  preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
+                  preset.model.toLowerCase() === shared.model.toLowerCase()
+                )
+              ).length > 0 && (
+                <optgroup label="Community catalog">
+                  {sharedGrinders.filter((shared) =>
+                    !GRINDER_PRESETS.some((preset) =>
+                      preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
+                      preset.model.toLowerCase() === shared.model.toLowerCase()
+                    )
+                  ).map((grinder) => (
+                    <option key={grinder.id} value={`preset:${grinder.id}`}>
+                      {getGrinderDisplayName(grinder)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               {grinders.length > 0 && (
                 <optgroup label="My grinders">
                   {grinders.map((g) => (

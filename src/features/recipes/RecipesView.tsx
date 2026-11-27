@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Pencil, Plus, Save, X } from 'lucide-react';
 import type { BrewMethodId, BrewRecipe, BrewStep } from '../../domain/types';
+import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
+import type { SharedBrewMethod } from '../../domain/communityCatalog';
 
 interface RecipesViewProps {
   recipes: BrewRecipe[];
+  brewMethods?: SharedBrewMethod[];
   onSaveRecipe: (recipe: BrewRecipe) => Promise<void>;
 }
 
@@ -15,14 +18,6 @@ interface RecipeStepForm {
   targetWaterGrams: string;
   tip: string;
 }
-
-const METHODS: { id: BrewMethodId; label: string }[] = [
-  { id: 'v60', label: 'V60' },
-  { id: 'aeropress', label: 'AeroPress' },
-  { id: 'chemex', label: 'Chemex' },
-  { id: 'french-press', label: 'French Press' },
-  { id: 'other', label: 'Other' },
-];
 
 function createStep(targetWaterGrams = '250'): RecipeStepForm {
   return {
@@ -46,7 +41,7 @@ function toStepForm(step: BrewStep): RecipeStepForm {
   };
 }
 
-export function RecipesView({ recipes, onSaveRecipe }: RecipesViewProps) {
+export function RecipesView({ recipes, brewMethods = DEFAULT_BREW_METHODS, onSaveRecipe }: RecipesViewProps) {
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [author, setAuthor] = useState('');
@@ -187,7 +182,7 @@ export function RecipesView({ recipes, onSaveRecipe }: RecipesViewProps) {
           <label>
             Method
             <select className="input-field" value={method} onChange={(event) => setMethod(event.target.value as BrewMethodId)}>
-              {METHODS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              {brewMethods.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           <label>
@@ -268,7 +263,7 @@ export function RecipesView({ recipes, onSaveRecipe }: RecipesViewProps) {
             <div>
               <strong>{recipe.name}</strong>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                {[recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+                {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
             </div>
             <button type="button" className="btn-secondary" onClick={() => handleEdit(recipe)} aria-label={`Edit ${recipe.name}`}>
@@ -285,7 +280,7 @@ export function RecipesView({ recipes, onSaveRecipe }: RecipesViewProps) {
             <div>
               <strong>{recipe.name}</strong>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                {[recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+                {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
             </div>
             <span className="badge">Built-in</span>

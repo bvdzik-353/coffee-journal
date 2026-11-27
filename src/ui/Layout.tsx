@@ -2,12 +2,23 @@ import { useEffect, type ComponentType, type ReactNode } from 'react';
 import { ArrowLeft, BarChart3, BookOpen, Cog, House, NotebookTabs, PlusCircle } from 'lucide-react';
 import { CoffeeBeanIcon } from './CoffeeBeanIcon';
 
-export type AppTab = 'home' | 'beans' | 'grinders' | 'brew' | 'recipes' | 'journal' | 'stats';
+export type AppTab =
+  | 'home'
+  | 'beans'
+  | 'grinders'
+  | 'brew'
+  | 'recipes'
+  | 'journal'
+  | 'stats'
+  | 'community'
+  | 'admin';
 
 interface LayoutProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   children: ReactNode;
+  cloudConfigured: boolean;
+  isAdmin: boolean;
 }
 
 const HOME_TILES: {
@@ -22,9 +33,11 @@ const HOME_TILES: {
   { id: 'grinders', label: 'Grinders', description: 'Manage your grinders', icon: Cog },
   { id: 'journal', label: 'Journal', description: 'Review your past brews', icon: BookOpen },
   { id: 'stats', label: 'Stats', description: 'View totals and backups', icon: BarChart3 },
+  { id: 'community', label: 'Community', description: 'Browse and suggest shared entries', icon: BookOpen },
+  { id: 'admin', label: 'Admin review', description: 'Review catalog submissions', icon: Cog },
 ];
 
-export function Layout({ activeTab, onSelectTab, children }: LayoutProps) {
+export function Layout({ activeTab, onSelectTab, children, cloudConfigured, isAdmin }: LayoutProps) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [activeTab]);
@@ -41,7 +54,10 @@ export function Layout({ activeTab, onSelectTab, children }: LayoutProps) {
                 <p>What would you like to do?</p>
               </div>
               <div className="home-tiles">
-                {HOME_TILES.map(({ id, label, description, icon: Icon }) => (
+                {HOME_TILES.filter(({ id }) =>
+                  (id !== 'community' || cloudConfigured) &&
+                  (id !== 'admin' || (cloudConfigured && isAdmin))
+                ).map(({ id, label, description, icon: Icon }) => (
                   <button
                     key={id}
                     type="button"
