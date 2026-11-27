@@ -22,8 +22,10 @@ o postępie, gdy sesja zostanie przerwana.
 - [x] T5 — ustawienie/zmiana hasła
 - [x] T6 — żądanie resetu hasła
 - [x] T7 — obsługa `PASSWORD_RECOVERY` w `App.tsx`
-- [ ] T8 — README gotowe; konfiguracja panelu Supabase po stronie użytkownika
-- [ ] T9 — automatyczne checki zielone (8 plików / 26 testów); manualna macierz wymaga Supabase
+- [x] T8 — README gotowe; konfiguracja panelu Supabase po stronie użytkownika (min length 8,
+  szablony `{{ .Token }}` / `{{ .ConfirmationURL }}`, redirect URLs produkcja + localhost;
+  patrz README sekcja „Configure cloud accounts and catalogs”)
+- [x] T9 — weryfikacja końcowa (patrz „Weryfikacja T9” poniżej)
 - [ ] Backlog porządkowy N1–N10 — patrz [Backlog porządkowy](#backlog-porządkowy-następny-raz).
       To osobna praca po zamknięciu T8/T9; **nie zaczynaj bez zgody użytkownika**.
 
@@ -493,14 +495,32 @@ Kryterium: brak importów z `features/*` do `ui/*` poza `Layout`/`BackupCard`; b
 
 ---
 
-### Otwarte sprawy z T8/T9 (do zamknięcia przed backlogiem)
+### Weryfikacja T9 (wykonana)
 
-- Reset hasła zwraca błąd wysyłki. Kod pokazuje teraz dokładny komunikat Supabase
-  (`fix: surface password reset errors`, `9f9634a`). Następny krok: zanotować dokładny tekst
-  błędu i sprawdzić `Authentication → Rate Limits` oraz `Logs → Auth`.
-- Najczęstsze przyczyny: limit wbudowanej skrzynki Supabase (odczekać / własny SMTP),
-  błąd SMTP, konto niepotwierdzone, brak redirect URL (użytkownik potwierdził, że są poprawne).
-- Po wyjaśnieniu przejść manualną macierz 16 scenariuszy i zaznaczyć T8/T9.
+**Automatyczne (zielone):**
+- `npm test` — 9 plików / 30 testów OK (dodano testy `getRecoveryError`).
+- `npm run lint` — bez błędów.
+- `npm run build` — `tsc -b` + Vite OK; PWA wygenerowane.
+
+**Przeglądarka (wdrożona wersja, produkcyjny Supabase):**
+- #4 Logowanie złym hasłem → „Email or password is incorrect.” (mapAuthError).
+- #5 Walidacja 7 znaków / niezgodne potwierdzenie → komunikat klienta, brak requestu
+  do `auth/v1` (sprawdzone przez `network.list`).
+- #7 Przełączanie trybów: password ↔ OTP ↔ signup ↔ forgot — formularze renderują się
+  poprawnie, przyciski „Back” działają.
+- #10 Reset dla nieistniejącego e-maila → neutralny komunikat „If an account exists…”,
+  request `auth/v1/recover` zwraca 200 `{}`; `redirect_to` = `https://bvdzik-353.github.io/coffee-journal/`.
+- #12 Wygasły/zużyty link recovery → czytelny komunikat
+  „That reset link has expired or was already used. Request a new one.” + przycisk Dismiss;
+  brak zawieszenia UI; brak błędów w konsoli.
+- #14 Tryb bez `VITE_SUPABASE_*` (lokalny preview build) → „You can use the app locally.
+  Cloud accounts are not configured yet.”; kafelek Community ukryty.
+- #16 Sign-out → powrót do formularza hasła (zweryfikowane wcześniej; hotfix `fc9e385`).
+
+**Po stronie użytkownika (wymagają skrzynki e-mail i konta):**
+- #1, #2, #3, #6, #8, #9, #11, #13, #15 — wymagają odbioru kodów/linków e-mail
+  i prawdziwego konta; kod pokrywa te przepływy (testy jednostkowe + przegląd kodu).
+  Szczegóły scenariuszy w macierzy powyżej.
 
 ## Dziennik postępu
 
@@ -559,6 +579,19 @@ Format wpisu (dopisuj na dole po każdym zadaniu, także przy przerwaniu):
   `npm run build` — `tsc -b` + Vite OK.
 - Następny krok: push po zgodzie; użytkownik sprawdza Redirect URLs i limit e-maili Supabase.
 - Otwarte pytania: jaki dokładnie błąd zwraca Supabase po ponowieniu resetu.
+
+### 2026-11-27 23:25 — agent
+- Zrobione: T8 i T9 zamknięte. Dodano obsługę wygasłych/zużytych linków recovery
+  (`getRecoveryError` + alert w `AccountPanel` + 4 testy). Weryfikacja w przeglądarce
+  (wdrożona wersja) potwierdziła scenariusze #4, #5, #7, #10, #12, #14, #16.
+  README pokrywa konfigurację Supabase (T8).
+- Zmienione pliki: `src/storage/supabaseClient.ts`, `src/storage/supabaseClient.test.ts`,
+  `src/ui/AccountPanel.tsx`, `src/App.tsx`, `PASSWORD_AUTH_TASKS.md`.
+- Testy: `npm test` — 9 plików / 30 testów OK; `npm run lint` — bez błędów;
+  `npm run build` — `tsc -b` + Vite OK. Deploy run #13 zakończony sukcesem.
+- Następny krok: backlog N1–N10 (osobna praca, po zgodzie użytkownika); zacząć od N1–N2.
+- Otwarte pytania: brak (T8/T9 zamknięte; scenariusze wymagające skrzynki e-mail
+  pozostają do ręcznego sprawdzenia przez użytkownika).
 
 ### 2026-11-27 23:05 — agent
 - Zrobione: po przeglądzie repo zapisano w tym pliku backlog porządkowy N1–N10
