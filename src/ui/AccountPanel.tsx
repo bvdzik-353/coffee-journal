@@ -242,9 +242,13 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
       });
       if (error) throw error;
       setMessage('If an account exists for that email, a password reset link is on its way.');
-    } catch {
+    } catch (error) {
       setIsError(true);
-      setMessage('Could not send the reset email right now. Try again later.');
+      setMessage(
+        error instanceof Error
+          ? mapAuthError(error.message)
+          : 'Could not send the reset email right now. Try again later.'
+      );
     } finally {
       setIsBusy(false);
     }
