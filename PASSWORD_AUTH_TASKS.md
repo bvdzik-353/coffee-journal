@@ -228,6 +228,15 @@ Pliki: `src/App.tsx` (+ ewentualnie `src/ui/Layout.tsx`).
 - Kryterium: przycisk Wstecz w przeglądarce/PWA wraca do poprzedniej zakładki zamiast
   zamykać aplikację; brak regresji w nawigacji.
 
+### Kolejność implementacji T10–T13 (rekomendowana)
+
+1. T12 — auto-otwarcie zakładki Account dla linku recovery (najmniejsza zmiana).
+2. T11 — komunikat o istniejącym koncie przy rejestracji.
+3. T10 — odliczanie cooldown przy ponownym wysłaniu kodu.
+4. T13 — nawigacja wstecz w aplikacji (History API).
+
+Każdy punkt = osobny commit/PR, z `npm test` / `npm run lint` / `npm run build` po zmianie.
+
 ## Manualna macierz testów
 
 | # | Scenariusz | Oczekiwane |
