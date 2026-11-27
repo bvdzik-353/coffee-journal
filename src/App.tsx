@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { GRINDER_PRESETS } from './domain/grinders';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from './domain/types';
 import { BrewTimerView } from './features/brew-timer/BrewTimerView';
 import { CatalogView } from './features/catalog/CatalogView';
@@ -14,22 +15,29 @@ export function App() {
   const [coffees, setCoffees] = useState<CoffeeBean[]>([]);
   const [grinders, setGrinders] = useState<Grinder[]>([]);
 
-  const refreshAll = useCallback(async () => {
-    const [loadedRecipes, loadedBrews, loadedCoffees, loadedGrinders] = await Promise.all([
+  const loadAll = useCallback(() => Promise.all([
       repos.recipes.getAll(),
       repos.brews.getAll(),
       repos.coffees.getAll(),
       repos.grinders.getAll(),
-    ]);
+    ]), [repos]);
+
+  const refreshAll = useCallback(async () => {
+    const [loadedRecipes, loadedBrews, loadedCoffees, loadedGrinders] = await loadAll();
     setRecipes(loadedRecipes);
     setBrews(loadedBrews);
     setCoffees(loadedCoffees);
     setGrinders(loadedGrinders);
-  }, [repos]);
+  }, [loadAll]);
 
   useEffect(() => {
-    void refreshAll();
-  }, [refreshAll]);
+    void loadAll().then(([loadedRecipes, loadedBrews, loadedCoffees, loadedGrinders]) => {
+      setRecipes(loadedRecipes);
+      setBrews(loadedBrews);
+      setCoffees(loadedCoffees);
+      setGrinders(loadedGrinders);
+    });
+  }, [loadAll]);
 
   const handleSaveBrew = async (entry: BrewLogEntry) => {
     await repos.brews.save(entry);
@@ -79,6 +87,7 @@ export function App() {
               const recipe = recipes.find((r) => r.id === brew.recipeId);
               const bean = coffees.find((c) => c.id === brew.coffeeId);
               const grinder = grinders.find((g) => g.id === brew.grinderId);
+              const grinderPreset = GRINDER_PRESETS.find((preset) => preset.id === brew.grinderPresetId);
               return (
                 <div key={brew.id} className="card">
                   <div style={{ fontWeight: 700 }}>
@@ -87,7 +96,7 @@ export function App() {
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
                     {new Date(brew.createdAt).toLocaleString('en-US')}
                     {recipe ? ` • ${recipe.name}` : ''}
-                    {grinder ? ` • ${grinder.name}` : ''}
+                    {grinder || grinderPreset ? ` • ${grinder?.name ?? grinderPreset?.name}` : ''}
                     {brew.grindSetting ? ` (${brew.grindSetting})` : ''}
                     {brew.totalTimeSec ? ` • ${brew.totalTimeSec}s` : ''}
                   </div>

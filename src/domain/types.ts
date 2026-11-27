@@ -62,6 +62,7 @@ export interface BrewLogEntry {
   createdAt: string;
   coffeeId?: string;
   grinderId?: string;
+  grinderPresetId?: string;
   grindSetting?: string;
   recipeId?: string;
   coffeeGrams: number;
