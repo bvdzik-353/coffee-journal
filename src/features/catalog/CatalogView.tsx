@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Bean, Cog, Plus, Trash2 } from 'lucide-react';
+import { getGrinderDisplayName } from '../../domain/grinders';
 import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
 
 interface CatalogViewProps {
@@ -19,9 +20,11 @@ export function CatalogView({
   onSaveGrinder,
   onDeleteGrinder,
 }: CatalogViewProps) {
-  const [grinderName, setGrinderName] = useState('');
+  const [grinderBrand, setGrinderBrand] = useState('');
+  const [grinderModel, setGrinderModel] = useState('');
   const [grinderType, setGrinderType] = useState<'hand' | 'electric'>('hand');
   const [grinderNotes, setGrinderNotes] = useState('');
+  const [formError, setFormError] = useState('');
 
   const [beanName, setBeanName] = useState('');
   const [roaster, setRoaster] = useState('');
@@ -35,18 +38,28 @@ export function CatalogView({
 
   const handleAddGrinder = async (e: FormEvent) => {
     e.preventDefault();
-    if (!grinderName.trim()) return;
+    const brand = grinderBrand.trim();
+    const model = grinderModel.trim();
+    if (!brand || !model) return;
 
-    await onSaveGrinder({
-      id: crypto.randomUUID(),
-      name: grinderName.trim(),
-      type: grinderType,
-      notes: grinderNotes.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    });
+    try {
+      await onSaveGrinder({
+        id: crypto.randomUUID(),
+        name: `${brand} ${model}`,
+        brand,
+        model,
+        type: grinderType,
+        notes: grinderNotes.trim() || undefined,
+        createdAt: new Date().toISOString(),
+      });
 
-    setGrinderName('');
-    setGrinderNotes('');
+      setGrinderBrand('');
+      setGrinderModel('');
+      setGrinderNotes('');
+      setFormError('');
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not save grinder.');
+    }
   };
 
   const handleAddBean = async (e: FormEvent) => {
@@ -58,32 +71,38 @@ export function CatalogView({
       .map((n) => n.trim())
       .filter(Boolean);
 
-    await onSaveCoffee({
-      id: crypto.randomUUID(),
-      name: beanName.trim(),
-      roaster: roaster.trim() || undefined,
-      roastLevel,
-      method,
-      process: process.trim() || undefined,
-      variety: variety.trim() || undefined,
-      tastingNotes,
-      country: country.trim() || undefined,
-      continent: continent.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    });
+    try {
+      await onSaveCoffee({
+        id: crypto.randomUUID(),
+        name: beanName.trim(),
+        roaster: roaster.trim() || undefined,
+        roastLevel,
+        method,
+        process: process.trim() || undefined,
+        variety: variety.trim() || undefined,
+        tastingNotes,
+        country: country.trim() || undefined,
+        continent: continent.trim() || undefined,
+        createdAt: new Date().toISOString(),
+      });
 
-    setBeanName('');
-    setRoaster('');
-    setProcess('');
-    setVariety('');
-    setNotesRaw('');
-    setCountry('');
-    setContinent('');
+      setBeanName('');
+      setRoaster('');
+      setProcess('');
+      setVariety('');
+      setNotesRaw('');
+      setCountry('');
+      setContinent('');
+      setFormError('');
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not save coffee bean.');
+    }
   };
 
   return (
     <div>
       <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Beans & Grinders</h1>
+      {formError && <p role="alert" style={{ color: 'var(--primary)' }}>{formError}</p>}
 
       <form className="card" onSubmit={handleAddBean}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
@@ -260,14 +279,26 @@ export function CatalogView({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
           <label style={{ fontWeight: 600 }}>
-            Grinder Model *
+            Brand *
             <input
               type="text"
               required
-              placeholder="e.g. 1Zpresso K-Ultra"
+              placeholder="e.g. 1Zpresso"
               className="input-field"
-              value={grinderName}
-              onChange={(e) => setGrinderName(e.target.value)}
+              value={grinderBrand}
+              onChange={(e) => setGrinderBrand(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Exact Model *
+            <input
+              type="text"
+              required
+              placeholder="e.g. K-Ultra"
+              className="input-field"
+              value={grinderModel}
+              onChange={(e) => setGrinderModel(e.target.value)}
             />
           </label>
 
@@ -320,7 +351,7 @@ export function CatalogView({
             >
               <div>
                 <div style={{ fontWeight: 700 }}>
-                  {g.name} <span className="badge">{g.type === 'hand' ? 'Hand' : 'Electric'}</span>
+                  {getGrinderDisplayName(g)} <span className="badge">{g.type === 'hand' ? 'Hand' : 'Electric'}</span>
                 </div>
                 {g.notes && <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>{g.notes}</div>}
               </div>

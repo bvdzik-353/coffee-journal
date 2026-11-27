@@ -10,11 +10,15 @@ import type {
 } from './repositories';
 
 interface CoffeeJournalDB extends DBSchema {
-  brews: { key: string; value: BrewLogEntry };
+  brews: { key: string; value: StoredBrewLogEntry };
   coffees: { key: string; value: CoffeeBean };
   grinders: { key: string; value: Grinder };
   recipes: { key: string; value: BrewRecipe };
 }
+
+type StoredBrewLogEntry = Omit<BrewLogEntry, 'grindSetting'> & {
+  grindSetting?: number | string;
+};
 
 const DB_NAME = 'coffee-journal-db';
 const DB_VERSION = 1;
@@ -23,7 +27,7 @@ let dbPromise: Promise<IDBPDatabase<CoffeeJournalDB>> | null = null;
 
 function getDb(): Promise<IDBPDatabase<CoffeeJournalDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<CoffeeJournalDB>(DB_NAME, DB_VERSION, {
+    const opening = openDB<CoffeeJournalDB>(DB_NAME, DB_VERSION, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('brews')) {
           db.createObjectStore('brews', { keyPath: 'id' });
@@ -42,18 +46,32 @@ function getDb(): Promise<IDBPDatabase<CoffeeJournalDB>> {
         }
       },
     });
+    dbPromise = opening.catch((error: unknown) => {
+      dbPromise = null;
+      throw error;
+    });
   }
   return dbPromise;
+}
+
+function normalizeBrewEntry(entry: StoredBrewLogEntry): BrewLogEntry {
+  const { grindSetting, ...rest } = entry;
+  if (typeof grindSetting !== 'string') return { ...rest, grindSetting };
+  return {
+    ...rest,
+    grindSettingNote: rest.grindSettingNote ?? grindSetting,
+  };
 }
 
 class IndexedDbBrewRepository implements BrewRepository {
   async getAll(): Promise<BrewLogEntry[]> {
     const db = await getDb();
-    const items = await db.getAll('brews');
+    const items = (await db.getAll('brews')).map(normalizeBrewEntry);
     return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   async getById(id: string): Promise<BrewLogEntry | undefined> {
-    return (await getDb()).get('brews', id);
+    const item = await (await getDb()).get('brews', id);
+    return item ? normalizeBrewEntry(item) : undefined;
   }
   async save(entry: BrewLogEntry): Promise<void> {
     await (await getDb()).put('brews', entry);

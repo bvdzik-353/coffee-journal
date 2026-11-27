@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { GRINDER_PRESETS } from './domain/grinders';
+import { getGrinderDisplayName, GRINDER_PRESETS } from './domain/grinders';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from './domain/types';
 import { BrewTimerView } from './features/brew-timer/BrewTimerView';
 import { CatalogView } from './features/catalog/CatalogView';
@@ -14,13 +14,19 @@ export function App() {
   const [brews, setBrews] = useState<BrewLogEntry[]>([]);
   const [coffees, setCoffees] = useState<CoffeeBean[]>([]);
   const [grinders, setGrinders] = useState<Grinder[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [appError, setAppError] = useState('');
 
-  const loadAll = useCallback(() => Promise.all([
+  const loadAll = useCallback(
+    () => Promise.all([
       repos.recipes.getAll(),
       repos.brews.getAll(),
       repos.coffees.getAll(),
       repos.grinders.getAll(),
-    ]), [repos]);
+    ]),
+    [repos]
+  );
 
   const refreshAll = useCallback(async () => {
     const [loadedRecipes, loadedBrews, loadedCoffees, loadedGrinders] = await loadAll();
@@ -28,54 +34,103 @@ export function App() {
     setBrews(loadedBrews);
     setCoffees(loadedCoffees);
     setGrinders(loadedGrinders);
+    setHasLoaded(true);
+    setAppError('');
   }, [loadAll]);
 
   useEffect(() => {
-    void loadAll().then(([loadedRecipes, loadedBrews, loadedCoffees, loadedGrinders]) => {
-      setRecipes(loadedRecipes);
-      setBrews(loadedBrews);
-      setCoffees(loadedCoffees);
-      setGrinders(loadedGrinders);
-    });
+    let cancelled = false;
+    void loadAll()
+      .then(([loadedRecipes, loadedBrews, loadedCoffees, loadedGrinders]) => {
+        if (cancelled) return;
+        setRecipes(loadedRecipes);
+        setBrews(loadedBrews);
+        setCoffees(loadedCoffees);
+        setGrinders(loadedGrinders);
+        setHasLoaded(true);
+        setAppError('');
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setAppError(error instanceof Error ? error.message : 'Could not load local data.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [loadAll]);
 
   const handleSaveBrew = async (entry: BrewLogEntry) => {
     await repos.brews.save(entry);
     setBrews(await repos.brews.getAll());
+    setAppError('');
   };
 
   const handleSaveCoffee = async (bean: CoffeeBean) => {
     await repos.coffees.save(bean);
     setCoffees(await repos.coffees.getAll());
+    setAppError('');
   };
 
   const handleDeleteCoffee = async (id: string) => {
-    await repos.coffees.delete(id);
-    setCoffees(await repos.coffees.getAll());
+    try {
+      await repos.coffees.delete(id);
+      setCoffees(await repos.coffees.getAll());
+      setAppError('');
+    } catch (error) {
+      setAppError(error instanceof Error ? error.message : 'Could not delete coffee bean.');
+    }
   };
 
   const handleSaveGrinder = async (grinder: Grinder) => {
     await repos.grinders.save(grinder);
     setGrinders(await repos.grinders.getAll());
+    setAppError('');
   };
 
   const handleDeleteGrinder = async (id: string) => {
-    await repos.grinders.delete(id);
-    setGrinders(await repos.grinders.getAll());
+    try {
+      await repos.grinders.delete(id);
+      setGrinders(await repos.grinders.getAll());
+      setAppError('');
+    } catch (error) {
+      setAppError(error instanceof Error ? error.message : 'Could not delete grinder.');
+    }
   };
 
   return (
     <Layout activeTab={activeTab} onSelectTab={setActiveTab}>
-      {activeTab === 'brew' && (
+      {appError && !isLoading && hasLoaded && (
+        <p role="alert" style={{ color: 'var(--primary)' }}>{appError}</p>
+      )}
+      {isLoading ? (
+        <div className="card" role="status">Loading local data...</div>
+      ) : !hasLoaded ? (
+        <div className="card">
+          <p role="alert">
+            {appError || 'Could not load local data. Check browser storage permissions and try again.'}
+          </p>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => void refreshAll().catch((error: unknown) => {
+              setAppError(error instanceof Error ? error.message : 'Could not load local data.');
+            })}
+          >
+            Retry
+          </button>
+        </div>
+      ) : activeTab === 'brew' ? (
         <BrewTimerView
           recipes={recipes}
           coffees={coffees}
           grinders={grinders}
           onSaveBrew={handleSaveBrew}
         />
-      )}
-
-      {activeTab === 'journal' && (
+      ) : activeTab === 'journal' ? (
         <div>
           <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Brew Journal</h1>
           {brews.length === 0 ? (
@@ -88,6 +143,10 @@ export function App() {
               const bean = coffees.find((c) => c.id === brew.coffeeId);
               const grinder = grinders.find((g) => g.id === brew.grinderId);
               const grinderPreset = GRINDER_PRESETS.find((preset) => preset.id === brew.grinderPresetId);
+              const grinderName =
+                (grinder && getGrinderDisplayName(grinder)) ??
+                (grinderPreset && getGrinderDisplayName(grinderPreset)) ??
+                brew.grinderName;
               return (
                 <div key={brew.id} className="card">
                   <div style={{ fontWeight: 700 }}>
@@ -96,8 +155,12 @@ export function App() {
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
                     {new Date(brew.createdAt).toLocaleString('en-US')}
                     {recipe ? ` • ${recipe.name}` : ''}
-                    {grinder || grinderPreset ? ` • ${grinder?.name ?? grinderPreset?.name}` : ''}
-                    {brew.grindSetting ? ` (${brew.grindSetting})` : ''}
+                    {grinderName ? ` • ${grinderName}` : ''}
+                    {brew.grindSetting !== undefined
+                      ? ` (${brew.grindSetting})`
+                      : brew.grindSettingNote
+                        ? ` (${brew.grindSettingNote})`
+                        : ''}
                     {brew.totalTimeSec ? ` • ${brew.totalTimeSec}s` : ''}
                   </div>
                 </div>
@@ -105,9 +168,7 @@ export function App() {
             })
           )}
         </div>
-      )}
-
-      {activeTab === 'beans' && (
+      ) : activeTab === 'beans' ? (
         <CatalogView
           coffees={coffees}
           grinders={grinders}
@@ -116,9 +177,7 @@ export function App() {
           onSaveGrinder={handleSaveGrinder}
           onDeleteGrinder={handleDeleteGrinder}
         />
-      )}
-
-      {activeTab === 'stats' && (
+      ) : (
         <div>
           <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Stats</h1>
           <div className="card">
