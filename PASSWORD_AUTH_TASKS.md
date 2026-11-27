@@ -23,7 +23,9 @@ o postępie, gdy sesja zostanie przerwana.
 - [x] T6 — żądanie resetu hasła
 - [x] T7 — obsługa `PASSWORD_RECOVERY` w `App.tsx`
 - [ ] T8 — README gotowe; konfiguracja panelu Supabase po stronie użytkownika
-- [ ] T9 — automatyczne checki zielone (7 plików / 23 testy); manualna macierz wymaga Supabase
+- [ ] T9 — automatyczne checki zielone (8 plików / 26 testów); manualna macierz wymaga Supabase
+- [ ] Backlog porządkowy N1–N10 — patrz [Backlog porządkowy](#backlog-porządkowy-następny-raz).
+      To osobna praca po zamknięciu T8/T9; **nie zaczynaj bez zgody użytkownika**.
 
 ## Ustalone decyzje (nie zmieniaj bez pytania użytkownika)
 
@@ -205,6 +207,300 @@ brak zmian w sync/repozytoriach/migracji.
 - README opisuje nowe przepływy i konfigurację Supabase.
 - Zero zmian w `cloudSync.ts`, `indexedDbRepository.ts`, `repositories.ts` i SQL (poza świadomą decyzją użytkownika).
 - Brak sekretów w repo i bundlu.
+- Backlog N1–N10 **nie** jest częścią definicji ukończenia password auth — to osobna,
+  zaplanowana praca porządkowa.
+
+## Backlog porządkowy (następny raz)
+
+Sekcja zapisana po przeglądzie repo 2026-11-27. **Nic z tego nie zostało jeszcze zrobione.**
+To plan na kolejne sesje, nie lista błędów krytycznych: aplikacja działa, ale proces wydania
+i dwa największe pliki zaczynają przeszkadzać w dalszej pracy.
+
+### Zasady dla całego backlogu
+
+- Jeden punkt = jeden branch + jeden PR (po N1–N4). Nie łączyć refactoru z nową funkcją.
+- Po każdym punkcie: `npm test`, `npm run lint`, `npm run build`. Bez wyjątków.
+- Nie ruszać `src/storage/cloudSync.ts`, `src/storage/repositories.ts`,
+  `src/storage/indexedDbRepository.ts` ani SQL/RLS, chyba że punkt mówi inaczej.
+- Przenosiny plików robić jako osobny commit **bez zmian logiki** — wtedy review diffu
+  polega na sprawdzeniu importów, a nie zachowania.
+- Refactor robić etapami od najmniej ryzykownego (widoki) do najbardziej (auth/sync).
+- Nie robić big-bangu i nie wprowadzać długo żyjącej gałęzi `dev`.
+
+### Kolejność wykonania
+
+1. **A. Proces** (N1–N5) — największy zysk, mało kodu, zmniejsza ryzyko każdej kolejnej zmiany.
+2. **B. Dokumentacja** (N6) — żeby kolejna sesja nie musiała odkrywać przepływów od zera.
+3. **C. `App.tsx`** (N7) — największy plik z logiką; rozbicie daje najwięcej.
+4. **D. `AccountPanel`** (N8) — 6 trybów w jednym pliku.
+5. **E. Struktura katalogów** (N9) — przenosiny bez zmian logiki.
+6. **F. Dług techniczny** (N10) — okazjonalnie, przy edycji konkretnych plików.
+
+---
+
+### Etap A — proces i bezpieczeństwo deployu
+
+#### N1 — CI na pull requestach
+
+Plik: `.github/workflows/ci.yml` (nowy).
+
+Dlaczego: obecnie jedyny workflow to `deploy.yml`, który uruchamia się tylko na `push` do `main`
+i **nie wykonuje testów ani linta**. Każdy push idzie więc na produkcję bez bramki jakości.
+
+```yaml
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+```
+
+- **Nie dodawaj** `VITE_SUPABASE_*` do CI. `tsc -b` sprawdza cały `src` niezależnie od env,
+  a bez zmiennych Vite i tak tree-shakuje UI auth — to celowe (patrz `AGENTS.md`,
+  „Toolchain quirks”). Sekrety w PR z forków i tak nie są dostępne.
+- Testy trwają ~0,3 s, więc kolejność `lint → test → build` nic nie kosztuje.
+- Kryterium: PR pokazuje check `verify`; celowo zepsuty test daje czerwony check.
+
+#### N2 — testy i lint przed deployem
+
+Plik: `.github/workflows/deploy.yml` (job `build`).
+
+Dlaczego: nawet z N1 push bezpośredni do `main` (albo merge bez wymaganego checka) nadal
+opublikuje zepsutą wersję. To najtańsze zabezpieczenie, dopóki nie ma `workflow_run`.
+
+Dodać w jobie `build` **przed** `npm run build`:
+
+```yaml
+      - run: npm run lint
+      - run: npm test
+```
+
+- Docelowo (opcjonalnie, po N3): deploy tylko przez `workflow_run` po sukcesie CI i usunięcie
+  duplikatów. Nie robić tego od razu — `workflow_run` + Pages + uprawnienia to więcej ruchomych
+  części niż jeden dodatkowy krok.
+- Kryterium: push z failing testem kończy run na czerwono i **nie** publikuje nowego `dist`.
+
+#### N3 — ochrona gałęzi `main` (manualnie w GitHub)
+
+Miejsce: GitHub → Settings → Branches (lub Rulesets).
+
+- Require a pull request before merging.
+- Require status checks to pass: `verify` (nazwa joba z N1).
+- Block force pushes i usuwanie gałęzi.
+- **Nie włączaj** „Require approvals = 1”, jeśli pracujesz sam — zablokujesz własne merge'e.
+  Self-approve w repo prywatnym/publicznym solo nie jest potrzebny.
+- Alternatywa bez klasycznej protection: Rulesets z tymi samymi warunkami.
+
+Kryterium: bezpośredni `git push origin main` jest odrzucany; PR wymaga zielonego `verify`.
+
+#### N4 — konwencja branchy i szablon PR
+
+Pliki: `.github/pull_request_template.md` (nowy); konwencja w `AGENTS.md`.
+
+- Nazwy: `feat/<obszar>`, `fix/<objaw>`, `chore/<obszar>`, `docs/<obszar>`.
+- Merge: squash, tytuł jak conventional commit (`feat:`, `fix:`, `docs:`).
+- Szablon PR — minimum:
+
+```md
+## Co i dlaczego
+
+## Zmienione pliki
+
+## Weryfikacja
+- [ ] `npm test`
+- [ ] `npm run lint`
+- [ ] `npm run build`
+- [ ] manualna macierz (jeśli dotyczy auth/sync/merge)
+
+## Ryzyko / rollback
+```
+
+- Kryterium: nowy PR automatycznie ma checklistę; historia `main` pozostaje czytelna.
+
+#### N5 — osobne środowisko testowe Supabase
+
+Miejsce: panel Supabase + lokalny `.env.local` (już ignorowany przez `*.local` w `.gitignore`).
+
+Dlaczego: obecnie testy auth idą na projekt produkcyjny — stąd limity e-maili i ryzyko dla
+prawdziwych danych. Wbudowana skrzynka Supabase ma bardzo niski limit wysyłki.
+
+- Utworzyć drugi, darmowy projekt „coffee-journal-test”.
+- W nim: te same szablony e-mail, `Minimum password length = 8`, redirect URLs
+  `http://localhost:5173/coffee-journal/` (plus produkcja tylko jeśli naprawdę testujesz na Pages).
+- Lokalnie: `.env.local` z **publishable/anon** kluczem projektu testowego.
+- Produkcja: GitHub Variables bez zmian.
+- Nigdy nie wklejać `service_role`, haseł SMTP ani sekretów do repo, czatu czy bundla.
+- Kryterium: testy manualne T9 nie zużywają limitów produkcyjnej skrzynki.
+
+---
+
+### Etap B — dokumentacja
+
+#### N6 — `AGENTS.md`: sekcja „How it connects” + aktualizacja WIP
+
+Plik: `AGENTS.md`.
+
+Dziś plik dobrze mówi **gdzie co leży**, ale nie **jak to płynie**. Dodać sekcję z przepływami
+(każdy jako krótka lista plików w kolejności wywołań):
+
+1. **Start aplikacji** — `src/main.tsx` → `App` → `supabase.auth.getSession()` /
+   `onAuthStateChange` (`src/storage/supabaseClient.ts`) → `createLocalRepositories(userId)`
+   → `loadAll()` → `Layout`.
+2. **Zapis rekordu** — widok → callback z `App` → `repo.save*` → transakcja IndexedDB
+   (+ wpis do kolejki sync) → event `coffee-journal-local-change` → sync/backup.
+3. **Sync** — outbox + baseline + tombstone (`src/storage/cloudSync.ts`) → `public.user_records`
+   → konflikt → wybór użytkownika (nigdy auto-resolve).
+4. **Community** — submission → RPC → admin review → `community_catalog_entries` → event
+   `coffee-journal-community-updated` → `App` → współdzielone kawy/młynki/metody.
+5. **Recovery hasła** — `resetPasswordForEmail` → link → `isRecoveryUrl()` /
+   `PASSWORD_RECOVERY` → zakładka `account` → `updateUser({ password })`.
+
+Dodać też tabelę „gdzie dodać nową rzecz”:
+
+| Zmiana | Pliki do ruszenia |
+|---|---|
+| Nowy typ rekordu | `src/domain/types.ts` → `src/storage/repositories.ts` → store w `indexedDbRepository.ts` → mapowanie w `cloudSync.ts` → stan w `App.tsx` |
+| Nowa zakładka | `AppTab` + `HOME_TILES` w `src/ui/Layout.tsx` → gałąź w `App.tsx` |
+| Nowy event window | dispatch po zapisie + listener w `App.tsx`/panelu; oba miejsca naraz |
+| Nowy ekran auth | `src/ui/AccountPanel.tsx` (+ `src/domain/password.ts` dla walidacji/mapowania) |
+| Nowy tekst/błąd Supabase | `mapAuthError` w `src/domain/password.ts` + test |
+
+Poprawić też nieaktualne rzeczy:
+
+- Sekcja „Current work in progress” nadal twierdzi, że password auth i pliki planu są
+  **uncommitted**. Są w commitach `cb839e8`, `fc9e385`, `9f9634a`. Zostaje tylko manualna
+  konfiguracja Supabase (T8) i macierz (T9).
+- Dopisać wprost: **deploy nie uruchamia testów** (do czasu N2), a lokalny `npm run build`
+  bez `.env` nie zawiera UI auth (dead-code elimination).
+- Dopisać zasadę z N3/N4: zmiany przez PR, `main` chroniony.
+
+Kryterium: dla każdego z 5 przepływów da się wskazać konkretny plik bez czytania całego `src`.
+
+---
+
+### Etap C — rozbicie `App.tsx` (372 linie)
+
+#### N7 — hooki + widoki
+
+Cel: `App.tsx` ~100–120 linii, tylko kompozycja i wybór zakładki.
+
+Nowe pliki (nazwy robocze, można dopasować do stylu repo):
+
+- `src/app/useAuthSession.ts` — sesja, `isAuthReady`, `isPasswordRecovery`, `isAdmin`,
+  listener `onAuthStateChange`, fallback recovery z URL, czyszczenie flagi przy sign-out.
+- `src/app/useAppData.ts` — `repos`/`guestRepos`, cztery kolekcje rekordów, `loadAll`,
+  `refreshAll`, `isLoading`/`hasLoaded`/`failedLoadUserId` (użyć `hasLoadFailedForUser`),
+  handlery zapisu/usuwania, dispatch `coffee-journal-local-change`.
+- `src/app/useCommunityCatalog.ts` — ładowanie wpisów + listener
+  `coffee-journal-community-updated`.
+- `src/app/useGuestMerge.ts` (jeśli merge nadal siedzi w `App`) — oferta merge/keep-separate.
+- `src/features/journal/JournalView.tsx` — inline JSX z `App` przeniesiony **1:1**.
+- `src/features/stats/StatsView.tsx` — to samo.
+
+Kolejność wewnątrz N7 (każdy krok osobny commit):
+
+1. Wyprowadzić `JournalView` i `StatsView` (mechaniczne, bez zmian propsów).
+2. Wyprowadzić `useAppData` (najpierw odczyt, potem zapisy).
+3. Wyprowadzić `useCommunityCatalog`.
+4. Na końcu `useAuthSession` — najbardziej ryzykowne, bo dotyka recovery i admina.
+
+Uwagi:
+
+- Przenosić `useEffect` **razem z ich tablicami zależności**; nie „porządkować” deps przy okazji.
+- Nie zmieniać kontraktu eventów window ani nazw baz IndexedDB.
+- Nie dodawać store'a ani routera — decyzja architektoniczna z `AGENTS.md` zostaje.
+
+Kryterium: `App.tsx` krótszy i czytelny; zero zmian zachowania; manualny smoke:
+gość → zapis wpisu → logowanie → sync → wylogowanie → dane gościa nietknięte.
+
+---
+
+### Etap D — rozbicie `AccountPanel.tsx` (625 linii)
+
+#### N8 — formularze + wspólny hook
+
+Docelowo `src/features/account/`:
+
+- `AccountPanel.tsx` — cienki kontener: wybór trybu, layout, komunikaty.
+- `PasswordSignInForm.tsx`, `OtpForm.tsx`, `SignUpForm.tsx` (+ krok `signup-verify`),
+  `RecoveryForm.tsx`, `SignedInAccount.tsx` (set/change password + sign-out).
+- `useAccountActions.ts` — wszystkie wywołania Supabase i mapowanie błędów.
+- `authRedirectUrl()` przenieść do `src/domain/authRedirect.ts` w postaci
+  `authRedirectUrl(origin, baseUrl)`, żeby dało się przetestować w Node; w komponencie
+  wywoływać z `window.location.origin` i `import.meta.env.BASE_URL`.
+
+Zasady:
+
+- Nie zmieniać tekstów komunikatów bez potrzeby — są częścią manualnej macierzy.
+- Zachować `type SignedOutMode`, `role="alert"`/`role="status"`, `autoComplete`.
+- Każde wywołanie Supabase nadal za `if (!supabase) return` i z komunikatem lokalnym.
+- Hasła tylko w stanie formularza; czyścić po sukcesie.
+
+Kryterium: każdy plik < ~200 linii; manualna macierz T9 przechodzi bez zmian zachowania.
+
+---
+
+### Etap E — porządki w strukturze
+
+#### N9 — podział `CatalogView` i przeniesienie paneli
+
+- `src/features/catalog/CatalogView.tsx` (395 linii, eksportuje dwa widoki) →
+  `BeansView.tsx` + `GrindersView.tsx` + wspólne formularze.
+- `src/ui/CloudSyncPanel.tsx` → `src/features/sync/`.
+- `src/ui/AccountPanel.tsx` (po N8) → `src/features/account/`.
+- W `src/ui/` zostają: `Layout.tsx`, `BackupCard.tsx`, ikony/elementy wspólne.
+
+Reguła: przenosiny = zmiana importów i ścieżek, zero zmian logiki. Po przenosinach
+`npm run build` (importy są względne, więc łatwo o zły poziom `../`).
+
+Kryterium: brak importów z `features/*` do `ui/*` poza `Layout`/`BackupCard`; build zielony.
+
+---
+
+### Etap F — dług techniczny (okazjonalnie)
+
+#### N10 — drobne porządki
+
+- Inline style'e zamieniać na klasy w `src/index.css` **przy okazji edycji pliku**,
+  nie hurtowo — inaczej diff jest nieczytelny.
+- Testy komponentów dopiero po pytaniu użytkownika: projekt świadomie nie ma jsdom
+  i testów `.tsx` (patrz `AGENTS.md`). Ewentualne wejście w jsdom = osobna decyzja.
+- `indexedDbRepository.ts` (397 linii) rozbić dopiero, gdy przekroczy ~500 linii albo
+  zacznie być dotykany przy każdej funkcji.
+- Po zielonym deployu rozważyć tagi `v0.x` — łatwiej wrócić do działającej wersji PWA.
+
+---
+
+### Otwarte sprawy z T8/T9 (do zamknięcia przed backlogiem)
+
+- Reset hasła zwraca błąd wysyłki. Kod pokazuje teraz dokładny komunikat Supabase
+  (`fix: surface password reset errors`, `9f9634a`). Następny krok: zanotować dokładny tekst
+  błędu i sprawdzić `Authentication → Rate Limits` oraz `Logs → Auth`.
+- Najczęstsze przyczyny: limit wbudowanej skrzynki Supabase (odczekać / własny SMTP),
+  błąd SMTP, konto niepotwierdzone, brak redirect URL (użytkownik potwierdził, że są poprawne).
+- Po wyjaśnieniu przejść manualną macierz 16 scenariuszy i zaznaczyć T8/T9.
 
 ## Dziennik postępu
 
@@ -263,3 +559,17 @@ Format wpisu (dopisuj na dole po każdym zadaniu, także przy przerwaniu):
   `npm run build` — `tsc -b` + Vite OK.
 - Następny krok: push po zgodzie; użytkownik sprawdza Redirect URLs i limit e-maili Supabase.
 - Otwarte pytania: jaki dokładnie błąd zwraca Supabase po ponowieniu resetu.
+
+### 2026-11-27 23:05 — agent
+- Zrobione: po przeglądzie repo zapisano w tym pliku backlog porządkowy N1–N10
+  (proces/CI, dokumentacja `AGENTS.md`, rozbicie `App.tsx` i `AccountPanel.tsx`,
+  porządki w `features/`/`ui/`, dług techniczny) wraz z kolejnością, plikami,
+  kryteriami akceptacji i rzeczami, których nie robić.
+- **Nie zmieniano kodu aplikacji** — na prośbę użytkownika tylko dokumentacja planu.
+- Zmienione pliki: `PASSWORD_AUTH_TASKS.md`.
+- Testy: nie uruchamiane (brak zmian w kodzie); ostatni znany stan —
+  `npm test` 8 plików / 26 testów OK, lint i build OK.
+- Następny krok: domknąć T8/T9 (błąd wysyłki resetu, macierz manualna), potem — po zgodzie
+  użytkownika — zacząć od N1–N2 (CI + testy w deployu), następnie N6 (dokumentacja).
+- Otwarte pytania: czy użytkownik chce PR-owy tryb pracy i ochronę `main` (N3/N4),
+  czy na razie wystarczy CI + testy w deployu.
