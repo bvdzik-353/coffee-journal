@@ -2,12 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { Cog, Plus, Trash2 } from 'lucide-react';
 import { getGrinderDisplayName } from '../../domain/grinders';
 import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
+import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
+import type { SharedBrewMethod } from '../../domain/communityCatalog';
 import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
 
 interface CatalogViewProps {
   view: 'beans' | 'grinders';
   coffees: CoffeeBean[];
   grinders: Grinder[];
+  brewMethods?: SharedBrewMethod[];
   onSaveCoffee: (bean: CoffeeBean) => Promise<void>;
   onDeleteCoffee: (id: string) => Promise<void>;
   onSaveGrinder: (grinder: Grinder) => Promise<void>;
@@ -18,6 +21,7 @@ function CatalogView({
   view,
   coffees,
   grinders,
+  brewMethods = DEFAULT_BREW_METHODS,
   onSaveCoffee,
   onDeleteCoffee,
   onSaveGrinder,
@@ -161,11 +165,9 @@ function CatalogView({
               value={method}
               onChange={(e) => setMethod(e.target.value as BrewMethodId)}
             >
-              <option value="v60">V60</option>
-              <option value="aeropress">AeroPress</option>
-              <option value="chemex">Chemex</option>
-              <option value="french-press">French Press</option>
-              <option value="other">Other</option>
+              {brewMethods.map((brewMethod) => (
+                <option key={brewMethod.id} value={brewMethod.id}>{brewMethod.name}</option>
+              ))}
             </select>
           </label>
 

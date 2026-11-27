@@ -70,6 +70,7 @@ function isBrewLogEntry(value: unknown): value is LegacyBrewLogEntry {
     typeof value.id === 'string' &&
     typeof value.createdAt === 'string' &&
     isOptionalString(value.coffeeId) &&
+    isOptionalString(value.communityBeanId) &&
     isOptionalString(value.grinderId) &&
     isOptionalString(value.grinderPresetId) &&
     isOptionalString(value.grinderName) &&
@@ -96,14 +97,13 @@ function normalizeBrewLogEntry(entry: LegacyBrewLogEntry): BrewLogEntry {
 function isCoffeeBean(value: unknown): value is CoffeeBean {
   if (!isRecord(value)) return false;
   const roastLevels = ['light', 'medium-light', 'medium', 'medium-dark', 'dark'];
-  const methods = ['v60', 'aeropress', 'chemex', 'french-press', 'other'];
   const species = ['Arabica', 'Robusta', 'Liberica', 'Blend'];
   return (
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     isOptionalString(value.roaster) &&
     (value.roastLevel === undefined || roastLevels.includes(String(value.roastLevel))) &&
-    (value.method === undefined || methods.includes(String(value.method))) &&
+    (value.method === undefined || (typeof value.method === 'string' && value.method.length > 0)) &&
     isOptionalString(value.process) &&
     isOptionalString(value.variety) &&
     Array.isArray(value.tastingNotes) &&
@@ -147,12 +147,12 @@ function isBrewStep(value: unknown): boolean {
 
 function isBrewRecipe(value: unknown): value is BrewRecipe {
   if (!isRecord(value)) return false;
-  const methods = ['v60', 'aeropress', 'chemex', 'french-press', 'other'];
   return (
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     isOptionalString(value.author) &&
-    methods.includes(String(value.method)) &&
+    typeof value.method === 'string' &&
+    value.method.length > 0 &&
     typeof value.isBuiltIn === 'boolean' &&
     typeof value.baseCoffeeGrams === 'number' &&
     Number.isFinite(value.baseCoffeeGrams) &&

@@ -1,4 +1,4 @@
-export type BrewMethodId = 'v60' | 'aeropress' | 'chemex' | 'french-press' | 'other';
+export type BrewMethodId = string;
 
 export type RoastLevel = 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
 
@@ -15,6 +15,7 @@ export interface BrewStep {
 
 export interface BrewRecipe {
   id: string;
+  updatedAt?: string;
   name: string;
   author?: string;
   method: BrewMethodId;
@@ -27,6 +28,7 @@ export interface BrewRecipe {
 
 export interface Grinder {
   id: string;
+  updatedAt?: string;
   name: string;
   brand?: string;
   model?: string;
@@ -37,6 +39,7 @@ export interface Grinder {
 
 export interface CoffeeBean {
   id: string;
+  updatedAt?: string;
   name: string;
   roaster?: string;
   roastLevel?: RoastLevel;
@@ -61,8 +64,10 @@ export interface TastingRating {
 
 export interface BrewLogEntry {
   id: string;
+  updatedAt?: string;
   createdAt: string;
   coffeeId?: string;
+  communityBeanId?: string;
   grinderId?: string;
   grinderPresetId?: string;
   grinderName?: string;
