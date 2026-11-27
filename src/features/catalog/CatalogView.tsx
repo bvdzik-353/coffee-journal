@@ -4,6 +4,7 @@ import { getGrinderDisplayName } from '../../domain/grinders';
 import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
 
 interface CatalogViewProps {
+  view: 'beans' | 'grinders';
   coffees: CoffeeBean[];
   grinders: Grinder[];
   onSaveCoffee: (bean: CoffeeBean) => Promise<void>;
@@ -12,7 +13,8 @@ interface CatalogViewProps {
   onDeleteGrinder: (id: string) => Promise<void>;
 }
 
-export function CatalogView({
+function CatalogView({
+  view,
   coffees,
   grinders,
   onSaveCoffee,
@@ -101,10 +103,12 @@ export function CatalogView({
 
   return (
     <div>
-      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Beans & Grinders</h1>
+      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>{view === 'beans' ? 'Beans' : 'Grinders'}</h1>
       {formError && <p role="alert" style={{ color: 'var(--primary)' }}>{formError}</p>}
 
-      <form className="card" onSubmit={handleAddBean}>
+      {view === 'beans' && (
+        <>
+          <form className="card" onSubmit={handleAddBean}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
           <Bean size={18} />
           <span>Add Coffee Bean</span>
@@ -269,9 +273,13 @@ export function CatalogView({
             </div>
           ))
         )}
-      </div>
+          </div>
+        </>
+      )}
 
-      <form className="card" onSubmit={handleAddGrinder}>
+      {view === 'grinders' && (
+        <>
+          <form className="card" onSubmit={handleAddGrinder}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
           <Cog size={18} />
           <span>Add Grinder</span>
@@ -366,7 +374,19 @@ export function CatalogView({
             </div>
           ))
         )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
+}
+
+type CatalogSectionProps = Omit<CatalogViewProps, 'view'>;
+
+export function BeansView(props: CatalogSectionProps) {
+  return <CatalogView {...props} view="beans" />;
+}
+
+export function GrindersView(props: CatalogSectionProps) {
+  return <CatalogView {...props} view="grinders" />;
 }

@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getGrinderDisplayName, GRINDER_PRESETS } from './domain/grinders';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from './domain/types';
 import { BrewTimerView } from './features/brew-timer/BrewTimerView';
-import { CatalogView } from './features/catalog/CatalogView';
+import { BeansView, GrindersView } from './features/catalog/CatalogView';
+import { RecipesView } from './features/recipes/RecipesView';
 import { createLocalRepositories } from './storage/indexedDbRepository';
 import { BackupCard } from './ui/BackupCard';
 import { Layout, type AppTab } from './ui/Layout';
 
 export function App() {
   const repos = useMemo(() => createLocalRepositories(), []);
-  const [activeTab, setActiveTab] = useState<AppTab>('brew');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [recipes, setRecipes] = useState<BrewRecipe[]>([]);
   const [brews, setBrews] = useState<BrewLogEntry[]>([]);
   const [coffees, setCoffees] = useState<CoffeeBean[]>([]);
@@ -91,6 +92,12 @@ export function App() {
     setAppError('');
   };
 
+  const handleSaveRecipe = async (recipe: BrewRecipe) => {
+    await repos.recipes.save(recipe);
+    setRecipes(await repos.recipes.getAll());
+    setAppError('');
+  };
+
   const handleDeleteGrinder = async (id: string) => {
     try {
       await repos.grinders.delete(id);
@@ -123,7 +130,7 @@ export function App() {
             Retry
           </button>
         </div>
-      ) : activeTab === 'brew' ? (
+      ) : activeTab === 'home' ? null : activeTab === 'brew' ? (
         <BrewTimerView
           recipes={recipes}
           coffees={coffees}
@@ -169,7 +176,7 @@ export function App() {
           )}
         </div>
       ) : activeTab === 'beans' ? (
-        <CatalogView
+        <BeansView
           coffees={coffees}
           grinders={grinders}
           onSaveCoffee={handleSaveCoffee}
@@ -177,6 +184,17 @@ export function App() {
           onSaveGrinder={handleSaveGrinder}
           onDeleteGrinder={handleDeleteGrinder}
         />
+      ) : activeTab === 'grinders' ? (
+        <GrindersView
+          coffees={coffees}
+          grinders={grinders}
+          onSaveCoffee={handleSaveCoffee}
+          onDeleteCoffee={handleDeleteCoffee}
+          onSaveGrinder={handleSaveGrinder}
+          onDeleteGrinder={handleDeleteGrinder}
+        />
+      ) : activeTab === 'recipes' ? (
+        <RecipesView recipes={recipes} onSaveRecipe={handleSaveRecipe} />
       ) : (
         <div>
           <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Stats</h1>
