@@ -7,7 +7,9 @@ import { isCloudConfigured, supabase } from '../storage/supabaseClient';
 interface AccountPanelProps {
   user: User | null;
   isPasswordRecovery: boolean;
+  recoveryError: string | null;
   onRecoveryComplete: () => void;
+  onClearRecoveryError: () => void;
 }
 
 type SignedOutMode = 'password' | 'signup' | 'signup-verify' | 'otp' | 'otp-verify' | 'forgot';
@@ -61,7 +63,13 @@ function PasswordFields({
   );
 }
 
-export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: AccountPanelProps) {
+export function AccountPanel({
+  user,
+  isPasswordRecovery,
+  recoveryError,
+  onRecoveryComplete,
+  onClearRecoveryError,
+}: AccountPanelProps) {
   const [mode, setMode] = useState<SignedOutMode>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -84,6 +92,7 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
     setCode('');
     setMessage('');
     setIsError(false);
+    onClearRecoveryError();
   };
 
   const handlePasswordSignIn = async (event: FormEvent<HTMLFormElement>) => {
@@ -100,7 +109,10 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
       });
       if (error) throw error;
       setPassword('');
-      if (isPasswordRecovery) onRecoveryComplete();
+      if (isPasswordRecovery) {
+        onRecoveryComplete();
+        onClearRecoveryError();
+      }
     } catch (error) {
       showFailure(error, 'Could not sign in.');
     } finally {
@@ -145,7 +157,10 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
       });
       if (error) throw error;
       setCode('');
-      if (isPasswordRecovery) onRecoveryComplete();
+      if (isPasswordRecovery) {
+        onRecoveryComplete();
+        onClearRecoveryError();
+      }
     } catch (error) {
       showFailure(error, 'That sign-in code could not be verified.');
     } finally {
@@ -178,7 +193,10 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
       setConfirmation('');
       if (data.session) {
         setMessage('Account created. You are signed in.');
-        if (isPasswordRecovery) onRecoveryComplete();
+        if (isPasswordRecovery) {
+        onRecoveryComplete();
+        onClearRecoveryError();
+      }
       } else {
         changeMode('signup-verify');
         setMessage('Check your email for the confirmation code.');
@@ -275,7 +293,10 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
       setConfirmation('');
       setShowPasswordForm(false);
       setMessage('Password updated. Use it the next time you sign in.');
-      if (isPasswordRecovery) onRecoveryComplete();
+      if (isPasswordRecovery) {
+        onRecoveryComplete();
+        onClearRecoveryError();
+      }
     } catch (error) {
       showFailure(error, 'Could not update the password.');
     } finally {
@@ -315,6 +336,22 @@ export function AccountPanel({ user, isPasswordRecovery, onRecoveryComplete }: A
       <div style={{ fontWeight: 700, marginBottom: '0.5rem' }} id="account-title">
         Account and sync
       </div>
+      {recoveryError && !user && (
+        <p
+          role="alert"
+          style={{ marginBottom: '0.75rem', color: 'var(--primary)' }}
+        >
+          {recoveryError}
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ marginLeft: '0.5rem' }}
+            onClick={onClearRecoveryError}
+          >
+            Dismiss
+          </button>
+        </p>
+      )}
       {!isCloudConfigured ? (
         <p style={{ margin: 0, color: 'var(--text-muted)' }}>
           You can use the app locally. Cloud accounts are not configured yet.

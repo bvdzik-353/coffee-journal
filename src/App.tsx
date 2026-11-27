@@ -12,7 +12,7 @@ import { CommunityCatalogView } from './features/community/CommunityCatalogView'
 import { RecipesView } from './features/recipes/RecipesView';
 import { toSharedBrewMethods, toSharedCoffeeBeans, toSharedGrinders } from './storage/communityCatalogRepository';
 import { createLocalRepositories } from './storage/indexedDbRepository';
-import { supabase, isCloudConfigured, isRecoveryRedirect } from './storage/supabaseClient';
+import { supabase, isCloudConfigured, isRecoveryRedirect, initialRecoveryError } from './storage/supabaseClient';
 import { BackupCard } from './ui/BackupCard';
 import { AccountPanel } from './ui/AccountPanel';
 import { CloudSyncPanel } from './ui/CloudSyncPanel';
@@ -24,6 +24,7 @@ export function App() {
   const currentUserId = authUser?.id ?? null;
   const [isAuthReady, setIsAuthReady] = useState(!isCloudConfigured);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(isRecoveryRedirect);
+  const [recoveryError, setRecoveryError] = useState<string | null>(initialRecoveryError);
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [failedLoadUserId, setFailedLoadUserId] = useState<string | null | undefined>(undefined);
@@ -56,9 +57,11 @@ export function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         setIsPasswordRecovery(true);
+        setRecoveryError(null);
         setActiveTab('account');
       } else if (event === 'SIGNED_OUT') {
         setIsPasswordRecovery(false);
+        setRecoveryError(null);
       }
       setAuthUser(session?.user ?? null);
       setIsAuthReady(true);
@@ -339,7 +342,12 @@ export function App() {
           <AccountPanel
             user={authUser}
             isPasswordRecovery={isPasswordRecovery}
-            onRecoveryComplete={() => setIsPasswordRecovery(false)}
+            recoveryError={recoveryError}
+            onRecoveryComplete={() => {
+              setIsPasswordRecovery(false);
+              setRecoveryError(null);
+            }}
+            onClearRecoveryError={() => setRecoveryError(null)}
           />
           {communityError && <p role="alert" style={{ color: 'var(--primary)' }}>{communityError}</p>}
           {authUser && (
