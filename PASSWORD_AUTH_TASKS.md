@@ -240,3 +240,15 @@ Format wpisu (dopisuj na dole po każdym zadaniu, także przy przerwaniu):
   `npm run build` — `tsc -b` + Vite OK.
 - Następny krok: T8/T9 manualnie (Supabase + skrzynka e-mail); kod gotowy do commita.
 - Otwarte pytania: brak.
+
+### 2026-11-27 22:50 — agent
+- Zrobione: hotfix blokady logowania po wylogowaniu. `failedLoadUserId === currentUserId`
+  dawało `true` dla pary `null === null`, więc udany odczyt danych gościa pokazywał
+  „Could not load local data”. Dodano `hasLoadFailedForUser` (undefined = brak próby)
+  i testy regresji.
+- Zmienione pliki: `src/App.tsx`, `src/domain/loadState.ts`, `src/domain/loadState.test.ts`,
+  `PASSWORD_AUTH_TASKS.md`.
+- Testy: `npm test` — 8 plików / 26 testów OK; `npm run lint` — bez błędów;
+  `npm run build` — `tsc -b` + Vite OK.
+- Następny krok: commit + push po zgodzie użytkownika; potem ponowny test logowania.
+- Otwarte pytania: brak.

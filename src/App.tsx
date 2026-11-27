@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { DEFAULT_BREW_METHODS } from './domain/brewMethods';
+import { hasLoadFailedForUser } from './domain/loadState';
 import type { CommunityCatalogEntry } from './domain/communityCatalog';
 import { getGrinderDisplayName, GRINDER_PRESETS } from './domain/grinders';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from './domain/types';
@@ -25,7 +26,7 @@ export function App() {
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(isRecoveryRedirect);
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
-  const [failedLoadUserId, setFailedLoadUserId] = useState<string | null>(null);
+  const [failedLoadUserId, setFailedLoadUserId] = useState<string | null | undefined>(undefined);
   const guestRepos = useMemo(() => createLocalRepositories(), []);
   const repos = useMemo(() => createLocalRepositories(authUser?.id), [authUser?.id]);
   const [recipes, setRecipes] = useState<BrewRecipe[]>([]);
@@ -46,7 +47,7 @@ export function App() {
   const sharedGrinders = useMemo(() => toSharedGrinders(communityEntries), [communityEntries]);
   const sharedBeans = useMemo(() => toSharedCoffeeBeans(communityEntries), [communityEntries]);
   const hasCurrentUserData = hasLoaded && loadedUserId === currentUserId;
-  const currentUserLoadFailed = failedLoadUserId === currentUserId;
+  const currentUserLoadFailed = hasLoadFailedForUser(failedLoadUserId, currentUserId);
 
   useEffect(() => {
     if (!supabase) return;
@@ -144,7 +145,7 @@ export function App() {
     setGrinders(loadedGrinders);
     setHasLoaded(true);
     setLoadedUserId(authUser?.id ?? null);
-    setFailedLoadUserId(null);
+    setFailedLoadUserId(undefined);
     setAppError('');
   }, [authUser?.id, loadAll]);
 
@@ -160,7 +161,7 @@ export function App() {
         setGrinders(loadedGrinders);
         setHasLoaded(true);
         setLoadedUserId(authUser?.id ?? null);
-        setFailedLoadUserId(null);
+        setFailedLoadUserId(undefined);
         setAppError('');
       })
       .catch((error: unknown) => {
