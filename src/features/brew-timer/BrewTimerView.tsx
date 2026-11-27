@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Pause, Play, RotateCcw } from 'lucide-react';
 import { computeBrewState } from '../../domain/brewCalculator';
+import { formatGrindSetting, GRINDER_PRESETS } from '../../domain/grinders';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
 
 interface BrewTimerViewProps {
@@ -25,9 +26,10 @@ export function BrewTimerView({
 }: BrewTimerViewProps) {
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(recipes[0]?.id ?? '');
   const [selectedCoffeeId, setSelectedCoffeeId] = useState<string>('');
-  const [selectedGrinderId, setSelectedGrinderId] = useState<string>('');
+  const [selectedGrinderOption, setSelectedGrinderOption] = useState<string>('');
   const [coffeeGrams, setCoffeeGrams] = useState<number>(recipes[0]?.baseCoffeeGrams ?? 15);
   const [grindSetting, setGrindSetting] = useState<string>('');
+  const [grindSettingError, setGrindSettingError] = useState<string>('');
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
@@ -36,13 +38,10 @@ export function BrewTimerView({
     () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
     [recipes, selectedRecipeId]
   );
-
-  useEffect(() => {
-    if (!selectedRecipe && recipes[0]) {
-      setSelectedRecipeId(recipes[0].id);
-      setCoffeeGrams(recipes[0].baseCoffeeGrams);
-    }
-  }, [recipes, selectedRecipe]);
+  const selectedGrinderPreset = useMemo(() => {
+    if (!selectedGrinderOption.startsWith('preset:')) return undefined;
+    return GRINDER_PRESETS.find((preset) => preset.id === selectedGrinderOption.slice('preset:'.length));
+  }, [selectedGrinderOption]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -76,14 +75,34 @@ export function BrewTimerView({
 
   const handleSave = async () => {
     if (!selectedRecipe || !brewState) return;
+    let formattedGrindSetting = grindSetting.trim() || undefined;
+    if (selectedGrinderPreset && grindSetting.trim()) {
+      const value = Number(grindSetting);
+      const { min, max, step } = selectedGrinderPreset.scale;
+      const stepOffset = (value - min) / step;
+      if (
+        !Number.isFinite(value) ||
+        value < min ||
+        value > max ||
+        Math.abs(stepOffset - Math.round(stepOffset)) > 1e-8
+      ) {
+        setGrindSettingError(`Enter a setting from ${min} to ${max} in steps of ${step}.`);
+        return;
+      }
+      formattedGrindSetting = formatGrindSetting(selectedGrinderPreset, value);
+    }
+
     setIsRunning(false);
     const entry: BrewLogEntry = {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
       recipeId: selectedRecipe.id,
       coffeeId: selectedCoffeeId || undefined,
-      grinderId: selectedGrinderId || undefined,
-      grindSetting: grindSetting.trim() || undefined,
+      grinderId: selectedGrinderOption.startsWith('saved:')
+        ? selectedGrinderOption.slice('saved:'.length)
+        : undefined,
+      grinderPresetId: selectedGrinderPreset?.id,
+      grindSetting: formattedGrindSetting,
       coffeeGrams,
       waterGrams: brewState.totalTargetWaterGrams,
       totalTimeSec: Math.round(elapsedSec),
@@ -137,15 +156,38 @@ export function BrewTimerView({
             Grinder (optional)
             <select
               className="input-field"
-              value={selectedGrinderId}
-              onChange={(e) => setSelectedGrinderId(e.target.value)}
+              value={selectedGrinderOption}
+              onChange={(e) => {
+                setSelectedGrinderOption(e.target.value);
+                setGrindSetting('');
+                setGrindSettingError('');
+                setSavedNotice(false);
+              }}
             >
               <option value="">— None selected —</option>
-              {grinders.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
+              <optgroup label="Hand grinders">
+                {GRINDER_PRESETS.filter((preset) => preset.category === 'manual').map((preset) => (
+                  <option key={preset.id} value={`preset:${preset.id}`}>
+                    {preset.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Electric grinders">
+                {GRINDER_PRESETS.filter((preset) => preset.category === 'electric').map((preset) => (
+                  <option key={preset.id} value={`preset:${preset.id}`}>
+                    {preset.name}
+                  </option>
+                ))}
+              </optgroup>
+              {grinders.length > 0 && (
+                <optgroup label="My grinders">
+                  {grinders.map((g) => (
+                    <option key={g.id} value={`saved:${g.id}`}>
+                      {g.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
         </div>
@@ -168,14 +210,32 @@ export function BrewTimerView({
           </label>
 
           <label style={{ fontWeight: 600 }}>
-            Grind Setting (optional)
+            {selectedGrinderPreset
+              ? `${selectedGrinderPreset.scale.label}${selectedGrinderPreset.scale.unit ? ` (${selectedGrinderPreset.scale.unit})` : ''} (optional)`
+              : 'Grind Setting (optional)'}
             <input
-              type="text"
-              placeholder="e.g. 22 clicks"
+              type={selectedGrinderPreset ? 'number' : 'text'}
+              min={selectedGrinderPreset?.scale.min}
+              max={selectedGrinderPreset?.scale.max}
+              step={selectedGrinderPreset?.scale.step}
+              placeholder={
+                selectedGrinderPreset
+                  ? `${selectedGrinderPreset.scale.min} to ${selectedGrinderPreset.scale.max}`
+                  : 'e.g. 22 clicks'
+              }
               className="input-field"
               value={grindSetting}
-              onChange={(e) => setGrindSetting(e.target.value)}
+              onChange={(e) => {
+                setGrindSetting(e.target.value);
+                setGrindSettingError('');
+                setSavedNotice(false);
+              }}
             />
+            {grindSettingError && (
+              <span role="alert" style={{ display: 'block', marginTop: '0.35rem', color: 'var(--primary)' }}>
+                {grindSettingError}
+              </span>
+            )}
           </label>
         </div>
 
