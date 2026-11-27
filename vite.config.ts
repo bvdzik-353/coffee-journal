@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  base: '/coffee-journal/',
   plugins: [
     react(),
     VitePWA({
@@ -15,7 +16,8 @@ export default defineConfig({
         theme_color: '#7c4a2d',
         background_color: '#161311',
         display: 'standalone',
-        start_url: '/',
+        start_url: '/coffee-journal/',
+        scope: '/coffee-journal/',
         icons: [
           {
             src: 'icons.svg',
