@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
-import { ArrowLeft, BarChart3, Bean, BookOpen, Cog, Coffee, House, NotebookTabs, PlusCircle } from 'lucide-react';
+import { useEffect, type ComponentType, type ReactNode } from 'react';
+import { ArrowLeft, BarChart3, BookOpen, Cog, House, NotebookTabs, PlusCircle } from 'lucide-react';
+import { CoffeeBeanIcon } from './CoffeeBeanIcon';
 
 export type AppTab = 'home' | 'beans' | 'grinders' | 'brew' | 'recipes' | 'journal' | 'stats';
 
@@ -9,11 +10,16 @@ interface LayoutProps {
   children: ReactNode;
 }
 
-const HOME_TILES: { id: Exclude<AppTab, 'home'>; label: string; description: string; icon: typeof BookOpen }[] = [
-  { id: 'beans', label: 'Beans', description: 'Manage your coffee beans', icon: Bean },
-  { id: 'grinders', label: 'Grinders', description: 'Manage your grinders', icon: Cog },
+const HOME_TILES: {
+  id: Exclude<AppTab, 'home'>;
+  label: string;
+  description: string;
+  icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+}[] = [
   { id: 'brew', label: 'Brew', description: 'Start a guided brew', icon: PlusCircle },
   { id: 'recipes', label: 'Recipes', description: 'Browse and manage recipes', icon: NotebookTabs },
+  { id: 'beans', label: 'Beans', description: 'Manage your coffee beans', icon: CoffeeBeanIcon },
+  { id: 'grinders', label: 'Grinders', description: 'Manage your grinders', icon: Cog },
   { id: 'journal', label: 'Journal', description: 'Review your past brews', icon: BookOpen },
   { id: 'stats', label: 'Stats', description: 'View totals and backups', icon: BarChart3 },
 ];
@@ -31,7 +37,6 @@ export function Layout({ activeTab, onSelectTab, children }: LayoutProps) {
             {children}
             <section className="home-dashboard">
               <div className="home-heading">
-                <Coffee size={34} aria-hidden="true" />
                 <h1>Coffee Journal</h1>
                 <p>What would you like to do?</p>
               </div>
