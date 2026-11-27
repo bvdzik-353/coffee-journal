@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Bean, Cog, Plus, Trash2 } from 'lucide-react';
+import { Cog, Plus, Trash2 } from 'lucide-react';
 import { getGrinderDisplayName } from '../../domain/grinders';
 import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
+import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
 
 interface CatalogViewProps {
   view: 'beans' | 'grinders';
@@ -110,7 +111,7 @@ function CatalogView({
         <>
           <form className="card" onSubmit={handleAddBean}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
-          <Bean size={18} />
+          <CoffeeBeanIcon size={18} />
           <span>Add Coffee Bean</span>
         </div>
 
