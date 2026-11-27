@@ -1,32 +1,37 @@
-# React + TypeScript + Vite
+# Coffee Journal
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A local-first coffee brewing journal built with React, TypeScript, and Vite. Brew logs, beans, and saved grinders are stored in the browser using IndexedDB.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Brew timer with recipe scaling and grind-setting notes
+- Coffee bean and grinder catalog
+- Brew journal and local JSON backup/restore
+- Installable Progressive Web App
 
-## React Compiler
+## Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Requirements: Node.js 22 or newer.
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Vite prints the local browser URL after the server starts.
+
+## Checks
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+## Install the app
+
+The published app is hosted on [GitHub Pages](https://bvdzik-353.github.io/coffee-journal/). Once the Pages deployment has completed, open the site in a supported browser and use its **Install app** option. The app uses browser-local storage; export a JSON backup before clearing site data or changing browsers.
+
+## Deployment
+
+Pushing to `main` runs the GitHub Actions workflow that builds and deploys the site to GitHub Pages.

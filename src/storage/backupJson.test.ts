@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { AppRepositories } from './repositories';
+import { importBackupJson } from './backupJson';
+
+function createRepositories() {
+  const brews = { save: vi.fn(async () => {}) };
+  const coffees = { save: vi.fn(async () => {}) };
+  const grinders = { save: vi.fn(async () => {}) };
+  const recipes = { save: vi.fn(async () => {}) };
+
+  const repositories = {
+    brews: { ...brews, getAll: async () => [], getById: async () => undefined, delete: async () => {} },
+    coffees: { ...coffees, getAll: async () => [], getById: async () => undefined, delete: async () => {} },
+    grinders: { ...grinders, getAll: async () => [], getById: async () => undefined, delete: async () => {} },
+    recipes: { ...recipes, getAll: async () => [], getById: async () => undefined, delete: async () => {} },
+  } satisfies AppRepositories;
+
+  return { repositories, brews, coffees, grinders, recipes };
+}
+
+describe('importBackupJson', () => {
+  it('validates the entire backup before saving and preserves old text grind settings', async () => {
+    const { repositories, brews } = createRepositories();
+    const backup = {
+      version: 1,
+      exportedAt: '2026-11-27T00:00:00.000Z',
+      brews: [
+        {
+          id: 'brew-1',
+          createdAt: '2026-11-27T00:00:00.000Z',
+          coffeeGrams: 15,
+          waterGrams: 250,
+          grindSetting: '22 clicks',
+        },
+      ],
+      coffees: [{ id: 'invalid' }],
+      grinders: [],
+      recipes: [],
+    };
+
+    await expect(importBackupJson(repositories, JSON.stringify(backup))).rejects.toThrow(
+      'Backup file contains invalid records.'
+    );
+    expect(brews.save).not.toHaveBeenCalled();
+  });
+
+  it('imports valid legacy entries without losing their recorded setting', async () => {
+    const { repositories, brews } = createRepositories();
+    const backup = {
+      version: 1,
+      exportedAt: '2026-11-27T00:00:00.000Z',
+      brews: [
+        {
+          id: 'brew-1',
+          createdAt: '2026-11-27T00:00:00.000Z',
+          coffeeGrams: 15,
+          waterGrams: 250,
+          grindSetting: '22 clicks',
+        },
+      ],
+      coffees: [],
+      grinders: [],
+      recipes: [],
+    };
+
+    const result = await importBackupJson(repositories, JSON.stringify(backup));
+
+    expect(result.importedBrews).toBe(1);
+    expect(brews.save).toHaveBeenCalledWith(
+      expect.objectContaining({ grindSettingNote: '22 clicks' })
+    );
+  });
+});

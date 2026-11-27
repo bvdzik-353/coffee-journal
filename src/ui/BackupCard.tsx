@@ -11,32 +11,54 @@ interface BackupCardProps {
 export function BackupCard({ repos, onAfterImport }: BackupCardProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [status, setStatus] = useState<string>('');
+  const [statusIsError, setStatusIsError] = useState(false);
 
   const handleExport = async () => {
-    const json = await exportBackupJson(repos);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `coffee-journal-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    setStatus('Exported JSON backup.');
+    try {
+      const json = await exportBackupJson(repos);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `coffee-journal-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus('Exported JSON backup.');
+      setStatusIsError(false);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Failed to export JSON backup.');
+      setStatusIsError(true);
+    }
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    let result: Awaited<ReturnType<typeof importBackupJson>>;
     try {
       const text = await file.text();
-      const res = await importBackupJson(repos, text);
-      await onAfterImport();
-      setStatus(
-        `Imported: ${res.importedBrews} brews, ${res.importedCoffees} beans, ${res.importedGrinders} grinders, ${res.importedRecipes} recipes.`
-      );
+      result = await importBackupJson(repos, text);
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Failed to import JSON backup.');
+      setStatusIsError(true);
+      e.target.value = '';
+      return;
+    }
+
+    setStatus(
+      `Imported: ${result.importedBrews} brews, ${result.importedCoffees} beans, ${result.importedGrinders} grinders, ${result.importedRecipes} recipes.`
+    );
+    setStatusIsError(false);
+    try {
+      await onAfterImport();
+    } catch (error) {
+      setStatus(
+        `Backup imported, but the app could not reload local data: ${
+          error instanceof Error ? error.message : 'Unknown error.'
+        }`
+      );
+      setStatusIsError(true);
     } finally {
       e.target.value = '';
     }
@@ -70,7 +92,15 @@ export function BackupCard({ repos, onAfterImport }: BackupCardProps) {
         />
       </div>
       {status && (
-        <p style={{ margin: '0.65rem 0 0', fontSize: '0.86rem', color: 'var(--accent)', fontWeight: 600 }}>
+        <p
+          role={statusIsError ? 'alert' : 'status'}
+          style={{
+            margin: '0.65rem 0 0',
+            fontSize: '0.86rem',
+            color: statusIsError ? 'var(--primary)' : 'var(--accent)',
+            fontWeight: 600,
+          }}
+        >
           {status}
         </p>
       )}

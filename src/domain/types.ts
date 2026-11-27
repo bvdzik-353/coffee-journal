@@ -28,6 +28,8 @@ export interface BrewRecipe {
 export interface Grinder {
   id: string;
   name: string;
+  brand?: string;
+  model?: string;
   type: 'hand' | 'electric';
   notes?: string;
   createdAt: string;
@@ -63,7 +65,9 @@ export interface BrewLogEntry {
   coffeeId?: string;
   grinderId?: string;
   grinderPresetId?: string;
-  grindSetting?: string;
+  grinderName?: string;
+  grindSetting?: number;
+  grindSettingNote?: string;
   recipeId?: string;
   coffeeGrams: number;
   waterGrams: number;

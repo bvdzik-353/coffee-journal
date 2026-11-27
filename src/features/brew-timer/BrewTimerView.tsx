@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Pause, Play, RotateCcw } from 'lucide-react';
 import { computeBrewState } from '../../domain/brewCalculator';
-import { formatGrindSetting, GRINDER_PRESETS } from '../../domain/grinders';
+import { getGrinderDisplayName, GRINDER_PRESETS, parseGrindSetting } from '../../domain/grinders';
+import { elapsedSecondsSince } from '../../domain/timer';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
 
 interface BrewTimerViewProps {
@@ -33,6 +34,9 @@ export function BrewTimerView({
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string>('');
+  const timerStartedAtRef = useRef<number | null>(null);
+  const elapsedBeforeStartRef = useRef(0);
 
   const selectedRecipe = useMemo(
     () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
@@ -44,9 +48,12 @@ export function BrewTimerView({
   }, [selectedGrinderOption]);
 
   useEffect(() => {
-    if (!isRunning) return;
+    const startedAt = timerStartedAtRef.current;
+    if (!isRunning || startedAt === null) return;
     const interval = window.setInterval(() => {
-      setElapsedSec((prev) => Math.round((prev + 0.1) * 10) / 10);
+      const elapsed = elapsedSecondsSince(startedAt, performance.now());
+      elapsedBeforeStartRef.current = elapsed;
+      setElapsedSec(Math.round(elapsed * 10) / 10);
     }, 100);
     return () => window.clearInterval(interval);
   }, [isRunning]);
@@ -62,53 +69,97 @@ export function BrewTimerView({
     if (found) {
       setCoffeeGrams(found.baseCoffeeGrams);
     }
+    timerStartedAtRef.current = null;
+    elapsedBeforeStartRef.current = 0;
     setIsRunning(false);
     setElapsedSec(0);
     setSavedNotice(false);
+    setSaveError('');
   };
 
   const handleReset = () => {
+    timerStartedAtRef.current = null;
+    elapsedBeforeStartRef.current = 0;
     setIsRunning(false);
     setElapsedSec(0);
     setSavedNotice(false);
+    setSaveError('');
   };
 
   const handleSave = async () => {
     if (!selectedRecipe || !brewState) return;
-    let formattedGrindSetting = grindSetting.trim() || undefined;
-    if (selectedGrinderPreset && grindSetting.trim()) {
-      const value = Number(grindSetting);
-      const { min, max, step } = selectedGrinderPreset.scale;
-      const stepOffset = (value - min) / step;
-      if (
-        !Number.isFinite(value) ||
-        value < min ||
-        value > max ||
-        Math.abs(stepOffset - Math.round(stepOffset)) > 1e-8
-      ) {
-        setGrindSettingError(`Enter a setting from ${min} to ${max} in steps of ${step}.`);
-        return;
-      }
-      formattedGrindSetting = formatGrindSetting(selectedGrinderPreset, value);
+    const halfGramSteps = coffeeGrams * 2;
+    if (
+      !Number.isFinite(coffeeGrams) ||
+      coffeeGrams < 1 ||
+      coffeeGrams > 200 ||
+      Math.abs(halfGramSteps - Math.round(halfGramSteps)) > 1e-8
+    ) {
+      setSaveError('Coffee dose must be between 1 and 200 g in 0.5 g steps.');
+      return;
     }
 
-    setIsRunning(false);
+    const parsedGrindSetting = parseGrindSetting(grindSetting);
+    if (grindSetting.trim() && parsedGrindSetting === undefined) {
+      setGrindSettingError('Enter a number from 1 to 100 with at most one decimal place.');
+      return;
+    }
+
+    const startedAt = timerStartedAtRef.current;
+    const finalElapsedSec = startedAt === null
+      ? elapsedSec
+      : elapsedSecondsSince(startedAt, performance.now());
+    const selectedSavedGrinder = selectedGrinderOption.startsWith('saved:')
+      ? grinders.find((grinder) => grinder.id === selectedGrinderOption.slice('saved:'.length))
+      : undefined;
     const entry: BrewLogEntry = {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
       recipeId: selectedRecipe.id,
       coffeeId: selectedCoffeeId || undefined,
-      grinderId: selectedGrinderOption.startsWith('saved:')
-        ? selectedGrinderOption.slice('saved:'.length)
-        : undefined,
+      grinderId: selectedSavedGrinder?.id,
       grinderPresetId: selectedGrinderPreset?.id,
-      grindSetting: formattedGrindSetting,
+      grinderName: selectedGrinderPreset
+        ? getGrinderDisplayName(selectedGrinderPreset)
+        : selectedSavedGrinder
+          ? getGrinderDisplayName(selectedSavedGrinder)
+          : undefined,
+      grindSetting: parsedGrindSetting,
       coffeeGrams,
       waterGrams: brewState.totalTargetWaterGrams,
-      totalTimeSec: Math.round(elapsedSec),
+      totalTimeSec: Math.round(finalElapsedSec),
     };
-    await onSaveBrew(entry);
-    setSavedNotice(true);
+    timerStartedAtRef.current = null;
+    elapsedBeforeStartRef.current = finalElapsedSec;
+    setIsRunning(false);
+    setElapsedSec(Math.round(finalElapsedSec * 10) / 10);
+    setSaveError('');
+    setSavedNotice(false);
+    try {
+      await onSaveBrew(entry);
+      setSavedNotice(true);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save brew.');
+    }
+  };
+
+  const handleToggleTimer = () => {
+    setSavedNotice(false);
+    setSaveError('');
+    if (isRunning) {
+      const startedAt = timerStartedAtRef.current;
+      if (startedAt !== null) {
+        const elapsed = elapsedSecondsSince(startedAt, performance.now());
+        elapsedBeforeStartRef.current = elapsed;
+        setElapsedSec(Math.round(elapsed * 10) / 10);
+      }
+      timerStartedAtRef.current = null;
+      setIsRunning(false);
+      return;
+    }
+
+    timerStartedAtRef.current = performance.now() - elapsedBeforeStartRef.current * 1000;
+    setIsRunning(true);
   };
 
   if (!selectedRecipe || !brewState) {
@@ -141,7 +192,10 @@ export function BrewTimerView({
             <select
               className="input-field"
               value={selectedCoffeeId}
-              onChange={(e) => setSelectedCoffeeId(e.target.value)}
+              onChange={(e) => {
+                setSelectedCoffeeId(e.target.value);
+                setSavedNotice(false);
+              }}
             >
               <option value="">— None selected —</option>
               {coffees.map((c) => (
@@ -166,16 +220,16 @@ export function BrewTimerView({
             >
               <option value="">— None selected —</option>
               <optgroup label="Hand grinders">
-                {GRINDER_PRESETS.filter((preset) => preset.category === 'manual').map((preset) => (
+                {GRINDER_PRESETS.filter((preset) => preset.type === 'hand').map((preset) => (
                   <option key={preset.id} value={`preset:${preset.id}`}>
-                    {preset.name}
+                    {getGrinderDisplayName(preset)}
                   </option>
                 ))}
               </optgroup>
               <optgroup label="Electric grinders">
-                {GRINDER_PRESETS.filter((preset) => preset.category === 'electric').map((preset) => (
+                {GRINDER_PRESETS.filter((preset) => preset.type === 'electric').map((preset) => (
                   <option key={preset.id} value={`preset:${preset.id}`}>
-                    {preset.name}
+                    {getGrinderDisplayName(preset)}
                   </option>
                 ))}
               </optgroup>
@@ -183,7 +237,7 @@ export function BrewTimerView({
                 <optgroup label="My grinders">
                   {grinders.map((g) => (
                     <option key={g.id} value={`saved:${g.id}`}>
-                      {g.name}
+                      {getGrinderDisplayName(g)}
                     </option>
                   ))}
                 </optgroup>
@@ -205,30 +259,27 @@ export function BrewTimerView({
               onChange={(e) => {
                 setCoffeeGrams(Number(e.target.value) || 0);
                 setSavedNotice(false);
+                setSaveError('');
               }}
             />
           </label>
 
           <label style={{ fontWeight: 600 }}>
-            {selectedGrinderPreset
-              ? `${selectedGrinderPreset.scale.label}${selectedGrinderPreset.scale.unit ? ` (${selectedGrinderPreset.scale.unit})` : ''} (optional)`
-              : 'Grind Setting (optional)'}
+            Grind Setting (1–100, optional)
             <input
-              type={selectedGrinderPreset ? 'number' : 'text'}
-              min={selectedGrinderPreset?.scale.min}
-              max={selectedGrinderPreset?.scale.max}
-              step={selectedGrinderPreset?.scale.step}
-              placeholder={
-                selectedGrinderPreset
-                  ? `${selectedGrinderPreset.scale.min} to ${selectedGrinderPreset.scale.max}`
-                  : 'e.g. 22 clicks'
-              }
+              type="number"
+              min={1}
+              max={100}
+              step={0.1}
+              placeholder="e.g. 22.5"
+              inputMode="decimal"
               className="input-field"
               value={grindSetting}
               onChange={(e) => {
                 setGrindSetting(e.target.value);
                 setGrindSettingError('');
                 setSavedNotice(false);
+                setSaveError('');
               }}
             />
             {grindSettingError && (
@@ -301,10 +352,7 @@ export function BrewTimerView({
           <button
             type="button"
             className="btn-primary"
-            onClick={() => {
-              setSavedNotice(false);
-              setIsRunning((v) => !v);
-            }}
+            onClick={handleToggleTimer}
           >
             {isRunning ? <Pause size={18} /> : <Play size={18} />}
             <span>{isRunning ? 'Pause' : elapsedSec > 0 ? 'Resume' : 'Start Brew'}</span>
@@ -324,6 +372,11 @@ export function BrewTimerView({
         {savedNotice && (
           <p style={{ marginTop: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
             Brew saved to Journal!
+          </p>
+        )}
+        {saveError && (
+          <p role="alert" style={{ marginTop: '0.75rem', color: 'var(--primary)', fontWeight: 600 }}>
+            {saveError}
           </p>
         )}
       </div>
