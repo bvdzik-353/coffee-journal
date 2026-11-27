@@ -26,6 +26,10 @@ o postępie, gdy sesja zostanie przerwana.
   szablony `{{ .Token }}` / `{{ .ConfirmationURL }}`, redirect URLs produkcja + localhost;
   patrz README sekcja „Configure cloud accounts and catalogs”)
 - [x] T9 — weryfikacja końcowa (patrz „Weryfikacja T9” poniżej)
+- [ ] T10 — odliczanie cooldown przy ponownym wysłaniu kodu
+- [ ] T11 — komunikat o istniejącym koncie przy rejestracji
+- [ ] T12 — auto-otwarcie zakładki Account dla linku recovery
+- [ ] T13 — nawigacja wstecz w aplikacji (PWA/przeglądarka)
 - [ ] Backlog porządkowy N1–N10 — patrz [Backlog porządkowy](#backlog-porządkowy-następny-raz).
       To osobna praca po zamknięciu T8/T9; **nie zaczynaj bez zgody użytkownika**.
 
@@ -168,6 +172,62 @@ npm run build
 Przejdź [manualną macierz testów](#manualna-macierz-testów). Kryterium: wszystko zielone,
 brak zmian w sync/repozytoriach/migracji.
 
+### T10 — Odliczanie cooldown przy ponownym wysłaniu kodu
+
+Plik: `src/ui/AccountPanel.tsx` (+ ewentualnie `src/domain/password.ts` dla stałej).
+
+- Po udanym lub odrzuconym (rate limit) wysłaniu kodu uruchom odliczanie 60 s.
+- Przycisk „Resend code” pokazuje „Resend code (42s)” i jest `disabled` w trakcie odliczania.
+- Po zakończeniu odliczania przycisk wraca do „Resend code” i jest aktywny.
+- Odliczanie resetuj przy `changeMode` (zmiana trybu czyści timer).
+- Spróbuj odczytać czas z błędu Supabase („…after X seconds”) i użyć go zamiast stałych 60 s,
+  jeśli dostępny; fallback 60 s.
+- Cleanup `clearInterval` w `useEffect` cleanup / unmount.
+
+Kryterium: użytkownik widzi pozostały czas; przycisk nieaktywny do końca cooldownu;
+brak wycieków timerów.
+
+### T11 — Konto z danym e-mailem już istnieje
+
+Plik: `src/ui/AccountPanel.tsx` (`handleSignUp`).
+
+- Po `signUp`, jeśli brak błędu ale `data.user?.identities?.length === 0` → pokaż
+  „An account with this email already exists. Sign in instead.” i **nie** przechodź do
+  `signup-verify`.
+- Zachowaj też obsługę błędu `user already registered` (gdy potwierdzenia wyłączone).
+- Opcjonalnie: podświetl przycisk „Back to sign in” / automatycznie przełącz na logowanie.
+
+Kryterium: rejestracja na istniejący e-mail pokazuje komunikat o istniejącym koncie,
+bez fałszywego kroku weryfikacji.
+
+### T12 — Link recovery: automatyczne otwarcie zakładki Account
+
+Pliki: `src/App.tsx` (inicjalizacja `activeTab`), `src/storage/supabaseClient.ts`.
+
+- Inicjalizacja zakładki: `useState<AppTab>(isRecoveryRedirect || initialRecoveryError ? 'account' : 'home')`.
+- Upewnić się, że `recoveryError` renderuje się w `AccountPanel` także w tym scenariuszu
+  (alert z Dismiss dla `!user`).
+- Rozważyć globalny alert na stronie głównej, jeśli użytkownik zamknie zakładkę Account
+  z aktywnym `recoveryError` (opcjonalne, mniejszy priorytet).
+
+Kryterium: otwarcie wygasłego linku recovery od razu pokazuje zakładkę Account
+z komunikatem o wygasłym linku.
+
+### T13 — Nawigacja wstecz w aplikacji (PWA / przeglądarka)
+
+Pliki: `src/App.tsx` (+ ewentualnie `src/ui/Layout.tsx`).
+
+- Obecnie aplikacja nie używa routera; przycisk Wstecz przeglądarki/PWA zamyka aplikację.
+- Dodać obsługę History API: przy zmianie zakładki `history.pushState({ tab }, '', …)`;
+  listener `popstate` ustawia `activeTab` z `event.state` (fallback na `home`).
+- Zapobiec wyjściu z aplikacji przy pierwszym backu (np. `history.pushState` na starcie,
+  żeby back nie zamykał PWA).
+- Opcjonalnie: odświeżanie danych przy powrocie do zakładki (wywołanie `refreshAll` /
+  ponowne `loadAll`) — „żeby strony się przeladowywały”.
+- Uwaga na base path `/coffee-journal/` i GitHub Pages (URL nie może wychodzić poza scope).
+- Kryterium: przycisk Wstecz w przeglądarce/PWA wraca do poprzedniej zakładki zamiast
+  zamykać aplikację; brak regresji w nawigacji.
+
 ## Manualna macierz testów
 
 | # | Scenariusz | Oczekiwane |
@@ -200,6 +260,52 @@ brak zmian w sync/repozytoriach/migracji.
 - Nie dodawaj tabeli/kolumny hasła ani nie zmieniaj RLS — Supabase Auth jest właścicielem danych logowania.
 - Nie loguj haseł, tokenów ani e-maili w konsoli; czyść pola po sukcesie.
 - Nie dodawaj jsdom/testów komponentów bez pytania; trzymaj testy w `src/domain`.
+- `signUp` z włączonym potwierdzeniem e-mail nie zwraca błędu dla istniejącego
+  konta — sprawdzaj `data.user.identities.length === 0` (T11).
+- Timery (cooldown) czyść przy unmount i przy `changeMode`, żeby nie wyciekały (T10).
+- History API: uważaj na base path `/coffee-journal/` i na to, że `popstate` nie odpala się
+  przy `pushState` (T13).
+
+## Tryb lokalny (jak testować bez Supabase)
+
+Aplikacja działa w pełni bez Supabase — dane trafiają do IndexedDB (`coffee-journal-db`).
+
+**Uruchomienie:**
+```bash
+npm ci            # Node 22+
+npm run dev       # Vite dev server
+```
+Vite wypisze URL, np. `http://localhost:5173/coffee-journal/`. **Zwróć uwagę na base path**
+`/coffee-journal/` — bez niego strona się nie załaduje (hardcoded w `vite.config.ts`).
+
+**Co można przetestować bez Supabase:**
+- Cały flow lokalny: dodawanie kaw/młynków, receptur, wpisów w dzienniku, timer.
+- Backup/restore JSON.
+- Account & Sync pokazuje: „You can use the app locally. Cloud accounts are not configured yet.”
+- Kafelek Community jest ukryty.
+- Brak błędów w konsoli.
+
+**Jak przetestować auth lokalnie (wymaga testowego projektu Supabase):**
+1. Utwórz drugi projekt Supabase (darmowy) — „coffee-journal-test”.
+2. Skonfiguruj go jak w `README.md` (min length 8, szablony, redirect URLs z `http://localhost:5173/coffee-journal/`).
+3. W katalogu repo utwórz plik `.env.local` (już ignorowany przez `*.local`):
+   ```
+   VITE_SUPABASE_URL=https://<ref>.supabase.co
+   VITE_SUPABASE_ANON_KEY=<publishable/anon key>
+   ```
+4. `npm run dev` — Vite wczyta `.env.local`; auth UI się pojawi.
+5. Testuj scenariusze #1–#16 z macierzy na `http://localhost:5173/coffee-journal/`.
+
+**Lokalny build produkcyjny (scenariusz #14):**
+```bash
+npm run build   # bez .env → isCloudConfigured=false, auth UI tree-shaken
+npm run preview # http://localhost:4173/coffee-journal/
+```
+Sprawdź, że Account & Sync pokazuje komunikat lokalny, a Community jest ukryty.
+
+**Uwagi:**
+- Nigdy nie commituj `.env.local` ani `service_role`.
+- Testowy projekt Supabase nie powinien współdzielić danych z produkcyjnym.
 
 ## Definicja ukończenia
 
