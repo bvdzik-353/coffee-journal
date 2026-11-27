@@ -1,0 +1,341 @@
+import { useState, type FormEvent } from 'react';
+import { Bean, Cog, Plus, Trash2 } from 'lucide-react';
+import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
+
+interface CatalogViewProps {
+  coffees: CoffeeBean[];
+  grinders: Grinder[];
+  onSaveCoffee: (bean: CoffeeBean) => Promise<void>;
+  onDeleteCoffee: (id: string) => Promise<void>;
+  onSaveGrinder: (grinder: Grinder) => Promise<void>;
+  onDeleteGrinder: (id: string) => Promise<void>;
+}
+
+export function CatalogView({
+  coffees,
+  grinders,
+  onSaveCoffee,
+  onDeleteCoffee,
+  onSaveGrinder,
+  onDeleteGrinder,
+}: CatalogViewProps) {
+  const [grinderName, setGrinderName] = useState('');
+  const [grinderType, setGrinderType] = useState<'hand' | 'electric'>('hand');
+  const [grinderNotes, setGrinderNotes] = useState('');
+
+  const [beanName, setBeanName] = useState('');
+  const [roaster, setRoaster] = useState('');
+  const [roastLevel, setRoastLevel] = useState<RoastLevel>('light');
+  const [method, setMethod] = useState<BrewMethodId>('v60');
+  const [process, setProcess] = useState('');
+  const [variety, setVariety] = useState('');
+  const [notesRaw, setNotesRaw] = useState('');
+  const [country, setCountry] = useState('');
+  const [continent, setContinent] = useState('');
+
+  const handleAddGrinder = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!grinderName.trim()) return;
+
+    await onSaveGrinder({
+      id: crypto.randomUUID(),
+      name: grinderName.trim(),
+      type: grinderType,
+      notes: grinderNotes.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    });
+
+    setGrinderName('');
+    setGrinderNotes('');
+  };
+
+  const handleAddBean = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!beanName.trim()) return;
+
+    const tastingNotes = notesRaw
+      .split(',')
+      .map((n) => n.trim())
+      .filter(Boolean);
+
+    await onSaveCoffee({
+      id: crypto.randomUUID(),
+      name: beanName.trim(),
+      roaster: roaster.trim() || undefined,
+      roastLevel,
+      method,
+      process: process.trim() || undefined,
+      variety: variety.trim() || undefined,
+      tastingNotes,
+      country: country.trim() || undefined,
+      continent: continent.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    });
+
+    setBeanName('');
+    setRoaster('');
+    setProcess('');
+    setVariety('');
+    setNotesRaw('');
+    setCountry('');
+    setContinent('');
+  };
+
+  return (
+    <div>
+      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Beans & Grinders</h1>
+
+      <form className="card" onSubmit={handleAddBean}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
+          <Bean size={18} />
+          <span>Add Coffee Bean</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+          <label style={{ fontWeight: 600 }}>
+            Coffee Name *
+            <input
+              type="text"
+              required
+              placeholder="e.g. Ethiopia Guji"
+              className="input-field"
+              value={beanName}
+              onChange={(e) => setBeanName(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Roaster
+            <input
+              type="text"
+              placeholder="e.g. Sey Coffee"
+              className="input-field"
+              value={roaster}
+              onChange={(e) => setRoaster(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Roast Level
+            <select
+              className="input-field"
+              value={roastLevel}
+              onChange={(e) => setRoastLevel(e.target.value as RoastLevel)}
+            >
+              <option value="light">Light</option>
+              <option value="medium-light">Medium-Light</option>
+              <option value="medium">Medium</option>
+              <option value="medium-dark">Medium-Dark</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Recommended Method
+            <select
+              className="input-field"
+              value={method}
+              onChange={(e) => setMethod(e.target.value as BrewMethodId)}
+            >
+              <option value="v60">V60</option>
+              <option value="aeropress">AeroPress</option>
+              <option value="chemex">Chemex</option>
+              <option value="french-press">French Press</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Process
+            <input
+              type="text"
+              placeholder="e.g. Washed, Natural"
+              className="input-field"
+              value={process}
+              onChange={(e) => setProcess(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Variety
+            <input
+              type="text"
+              placeholder="e.g. 74110, Gesha"
+              className="input-field"
+              value={variety}
+              onChange={(e) => setVariety(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Country
+            <input
+              type="text"
+              placeholder="e.g. Ethiopia"
+              className="input-field"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Continent
+            <input
+              type="text"
+              placeholder="e.g. Africa"
+              className="input-field"
+              value={continent}
+              onChange={(e) => setContinent(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <label style={{ display: 'block', fontWeight: 600, marginTop: '0.75rem' }}>
+          Tasting Notes (comma-separated)
+          <input
+            type="text"
+            placeholder="e.g. jasmine, peach, bergamot"
+            className="input-field"
+            value={notesRaw}
+            onChange={(e) => setNotesRaw(e.target.value)}
+          />
+        </label>
+
+        <button type="submit" className="btn-primary" style={{ marginTop: '0.9rem' }}>
+          <Plus size={18} />
+          <span>Save Coffee</span>
+        </button>
+      </form>
+
+      <div className="card">
+        <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Saved Beans ({coffees.length})</div>
+        {coffees.length === 0 ? (
+          <div style={{ color: 'var(--text-muted)' }}>No coffee beans saved yet.</div>
+        ) : (
+          coffees.map((bean) => (
+            <div
+              key={bean.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: '0.75rem',
+                padding: '0.65rem 0',
+                borderTop: '1px solid var(--border)',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700 }}>
+                  {bean.name} {bean.roaster ? `• ${bean.roaster}` : ''}
+                </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                  {[bean.country, bean.process, bean.variety].filter(Boolean).join(' • ')}
+                </div>
+                {bean.tastingNotes.length > 0 && (
+                  <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {bean.tastingNotes.map((note) => (
+                      <span key={note} className="badge">{note}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void onDeleteCoffee(bean.id)}
+                aria-label={`Delete ${bean.name}`}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <form className="card" onSubmit={handleAddGrinder}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
+          <Cog size={18} />
+          <span>Add Grinder</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+          <label style={{ fontWeight: 600 }}>
+            Grinder Model *
+            <input
+              type="text"
+              required
+              placeholder="e.g. 1Zpresso K-Ultra"
+              className="input-field"
+              value={grinderName}
+              onChange={(e) => setGrinderName(e.target.value)}
+            />
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Type
+            <select
+              className="input-field"
+              value={grinderType}
+              onChange={(e) => setGrinderType(e.target.value as 'hand' | 'electric')}
+            >
+              <option value="hand">Hand Grinder</option>
+              <option value="electric">Electric Grinder</option>
+            </select>
+          </label>
+
+          <label style={{ fontWeight: 600 }}>
+            Scale Notes
+            <input
+              type="text"
+              placeholder="e.g. 1 rotation = 100 clicks"
+              className="input-field"
+              value={grinderNotes}
+              onChange={(e) => setGrinderNotes(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <button type="submit" className="btn-primary" style={{ marginTop: '0.9rem' }}>
+          <Plus size={18} />
+          <span>Save Grinder</span>
+        </button>
+      </form>
+
+      <div className="card">
+        <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Your Grinders ({grinders.length})</div>
+        {grinders.length === 0 ? (
+          <div style={{ color: 'var(--text-muted)' }}>No grinders saved yet.</div>
+        ) : (
+          grinders.map((g) => (
+            <div
+              key={g.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                padding: '0.65rem 0',
+                borderTop: '1px solid var(--border)',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700 }}>
+                  {g.name} <span className="badge">{g.type === 'hand' ? 'Hand' : 'Electric'}</span>
+                </div>
+                {g.notes && <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>{g.notes}</div>}
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void onDeleteGrinder(g.id)}
+                aria-label={`Delete ${g.name}`}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

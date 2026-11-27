@@ -1,0 +1,71 @@
+export type BrewMethodId = 'v60' | 'aeropress' | 'chemex' | 'french-press' | 'other';
+
+export type RoastLevel = 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
+
+export interface BrewStep {
+  id: string;
+  label: string;
+  durationSec: number;
+  /** Active pouring time in seconds (e.g., ~10 g/s for bloom); remaining step time is rest/drawdown. */
+  pourDurationSec?: number;
+  /** Cumulative target water weight [g/ml] at the end of this step for the base dose. */
+  targetWaterGrams: number;
+  tip?: string;
+}
+
+export interface BrewRecipe {
+  id: string;
+  name: string;
+  author?: string;
+  method: BrewMethodId;
+  isBuiltIn: boolean;
+  baseCoffeeGrams: number;
+  baseWaterGrams: number;
+  waterTempC?: number;
+  steps: BrewStep[];
+}
+
+export interface Grinder {
+  id: string;
+  name: string;
+  type: 'hand' | 'electric';
+  notes?: string;
+  createdAt: string;
+}
+
+export interface CoffeeBean {
+  id: string;
+  name: string;
+  roaster?: string;
+  roastLevel?: RoastLevel;
+  method?: BrewMethodId;
+  process?: string;
+  variety?: string;
+  tastingNotes: string[];
+  species?: 'Arabica' | 'Robusta' | 'Liberica' | 'Blend';
+  country?: string;
+  continent?: string;
+  sourceUrl?: string;
+  createdAt: string;
+}
+
+export interface TastingRating {
+  overall?: number;
+  notesMatched?: string[];
+  body?: number;
+  acidity?: number;
+  comment?: string;
+}
+
+export interface BrewLogEntry {
+  id: string;
+  createdAt: string;
+  coffeeId?: string;
+  grinderId?: string;
+  grindSetting?: string;
+  recipeId?: string;
+  coffeeGrams: number;
+  waterGrams: number;
+  totalTimeSec?: number;
+  rating?: TastingRating;
+}
