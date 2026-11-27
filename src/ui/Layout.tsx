@@ -1,5 +1,5 @@
 import { useEffect, type ComponentType, type ReactNode } from 'react';
-import { ArrowLeft, BarChart3, BookOpen, Cog, House, NotebookTabs, PlusCircle } from 'lucide-react';
+import { ArrowLeft, BarChart3, BookOpen, Cog, House, NotebookTabs, PlusCircle, UserRound } from 'lucide-react';
 import { CoffeeBeanIcon } from './CoffeeBeanIcon';
 
 export type AppTab =
@@ -10,6 +10,7 @@ export type AppTab =
   | 'recipes'
   | 'journal'
   | 'stats'
+  | 'account'
   | 'community'
   | 'admin';
 
@@ -33,6 +34,7 @@ const HOME_TILES: {
   { id: 'grinders', label: 'Grinders', description: 'Manage your grinders', icon: Cog },
   { id: 'journal', label: 'Journal', description: 'Review your past brews', icon: BookOpen },
   { id: 'stats', label: 'Stats', description: 'View totals and backups', icon: BarChart3 },
+  { id: 'account', label: 'Account & Sync', description: 'Manage your account and cloud data', icon: UserRound },
   { id: 'community', label: 'Community', description: 'Browse and suggest shared entries', icon: BookOpen },
   { id: 'admin', label: 'Admin review', description: 'Review catalog submissions', icon: Cog },
 ];

@@ -11,17 +11,18 @@ import { CommunityCatalogView } from './features/community/CommunityCatalogView'
 import { RecipesView } from './features/recipes/RecipesView';
 import { toSharedBrewMethods, toSharedCoffeeBeans, toSharedGrinders } from './storage/communityCatalogRepository';
 import { createLocalRepositories } from './storage/indexedDbRepository';
-import { supabase, isCloudConfigured } from './storage/supabaseClient';
+import { supabase, isCloudConfigured, isRecoveryRedirect } from './storage/supabaseClient';
 import { BackupCard } from './ui/BackupCard';
 import { AccountPanel } from './ui/AccountPanel';
 import { CloudSyncPanel } from './ui/CloudSyncPanel';
 import { Layout, type AppTab } from './ui/Layout';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [activeTab, setActiveTab] = useState<AppTab>(isRecoveryRedirect ? 'account' : 'home');
   const [authUser, setAuthUser] = useState<User | null>(null);
   const currentUserId = authUser?.id ?? null;
   const [isAuthReady, setIsAuthReady] = useState(!isCloudConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(isRecoveryRedirect);
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [failedLoadUserId, setFailedLoadUserId] = useState<string | null>(null);
@@ -51,7 +52,13 @@ export function App() {
     if (!supabase) return;
 
     let cancelled = false;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+        setActiveTab('account');
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+      }
       setAuthUser(session?.user ?? null);
       setIsAuthReady(true);
     });
@@ -236,18 +243,6 @@ export function App() {
       cloudConfigured={isCloudConfigured}
       isAdmin={isAdmin}
     >
-      <div style={{ display: activeTab === 'home' ? 'block' : 'none' }}>
-        <AccountPanel user={authUser} />
-        {communityError && <p role="alert" style={{ color: 'var(--primary)' }}>{communityError}</p>}
-        {authUser && (
-          <CloudSyncPanel
-            user={authUser}
-            guestRepositories={guestRepos}
-            accountRepositories={repos}
-            onAfterSync={refreshAll}
-          />
-        )}
-      </div>
       {appError && !isLoading && hasCurrentUserData && (
         <p role="alert" style={{ color: 'var(--primary)' }}>{appError}</p>
       )}
@@ -338,6 +333,23 @@ export function App() {
         />
       ) : activeTab === 'recipes' ? (
         <RecipesView recipes={recipes} brewMethods={brewMethods} onSaveRecipe={handleSaveRecipe} />
+      ) : activeTab === 'account' ? (
+        <div>
+          <AccountPanel
+            user={authUser}
+            isPasswordRecovery={isPasswordRecovery}
+            onRecoveryComplete={() => setIsPasswordRecovery(false)}
+          />
+          {communityError && <p role="alert" style={{ color: 'var(--primary)' }}>{communityError}</p>}
+          {authUser && (
+            <CloudSyncPanel
+              user={authUser}
+              guestRepositories={guestRepos}
+              accountRepositories={repos}
+              onAfterSync={refreshAll}
+            />
+          )}
+        </div>
       ) : activeTab === 'community' ? (
         <CommunityCatalogView user={authUser} />
       ) : activeTab === 'admin' && isAdmin ? (

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { mapAuthError, MIN_PASSWORD_LENGTH, validateNewPassword } from './password';
+
+describe('validateNewPassword', () => {
+  it('rejects passwords shorter than the minimum', () => {
+    expect(validateNewPassword('1234567', '1234567')).toBe(
+      `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+    );
+  });
+
+  it('accepts a password at the minimum length', () => {
+    expect(validateNewPassword('12345678', '12345678')).toBeNull();
+  });
+
+  it('rejects an empty password', () => {
+    expect(validateNewPassword('', '')).toBe('Enter a password.');
+  });
+
+  it('rejects a mismatched confirmation', () => {
+    expect(validateNewPassword('correct-horse', 'correct-house')).toBe('Passwords do not match.');
+  });
+});
+
+describe('mapAuthError', () => {
+  it('maps invalid credentials', () => {
+    expect(mapAuthError('Invalid login credentials')).toBe('Email or password is incorrect.');
+  });
+
+  it('maps an unconfirmed email', () => {
+    expect(mapAuthError('Email not confirmed')).toBe('Confirm your email address before signing in.');
+  });
+
+  it('maps an existing account', () => {
+    expect(mapAuthError('User already registered')).toBe(
+      'An account with this email already exists. Sign in instead.'
+    );
+  });
+
+  it('maps server-side password length errors', () => {
+    expect(mapAuthError('Password should be at least 8 characters.')).toBe(
+      `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+    );
+  });
+
+  it('keeps unknown messages unchanged', () => {
+    expect(mapAuthError('Something unexpected happened')).toBe('Something unexpected happened');
+  });
+});
