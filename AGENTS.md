@@ -51,12 +51,39 @@ npx vitest run src/domain/timer.test.ts -t "name"  # single test
 - `public.community_catalog_entries` is public approved data; `public.community_catalog_submissions` is private pending work. Approved reads are public, personal records are owner-only.
 - Admin membership is `public.app_admins`, checked via the `is_app_admin` RPC. RLS/functions are the security boundary; hiding the Admin tile is only UX.
 
-## Deployment
-
-- Push to `main` runs `.github/workflows/deploy.yml`: `npm ci` + `npm run build` with `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` from repository **Variables**, then publishes `dist` to GitHub Pages.
-- Those values are public in the frontend bundle; only the publishable/anon key belongs there. Never print, commit, or request secret/service-role keys or SMTP passwords.
-- `.env` is gitignored; `.env.example` documents the two variables.
-
 ## Current work in progress
 
-Password auth, `ACCOUNT_AND_SYNC_PLAN.md`, `PASSWORD_AUTH_TASKS.md`, and the Account & Sync wiring are uncommitted work. Remaining work is the manual Supabase configuration and the manual test matrix in `PASSWORD_AUTH_TASKS.md`. Do not commit or push unless asked.
+Password auth (T1–T13) is implemented and committed (`ac883a5` etc.). Remaining manual work:
+Supabase dashboard configuration (min password length 8, email templates, redirect URLs) and
+the manual test matrix scenarios that require a real email inbox. See `PASSWORD_AUTH_TASKS.md`.
+
+## How it connects (read this before changing a flow)
+
+1. **App start** — `src/main.tsx` → `App` → `supabase.auth.getSession()` /
+   `onAuthStateChange` (`src/storage/supabaseClient.ts`) → `createLocalRepositories(userId)` →
+   `loadAll()` → `Layout`.
+2. **Record write** — view → callback in `App` → `repo.save*` → IndexedDB transaction
+   (+ sync queue entry) → `coffee-journal-local-change` event → sync/backup.
+3. **Sync** — outbox + baseline + tombstone (`src/storage/cloudSync.ts`) →
+   `public.user_records` → conflict → user picks local/remote (never auto-resolve).
+4. **Community** — submission → RPC → admin review → `community_catalog_entries` →
+   `coffee-journal-community-updated` → `App` → shared beans/grinders/methods.
+5. **Password recovery** — `resetPasswordForEmail` → link → `isRecoveryUrl()` /
+   `PASSWORD_RECOVERY` → `account` tab → `updateUser({ password })`.
+
+### Where to add a new thing
+
+| Change | Files to touch |
+|---|---|
+| New record type | `src/domain/types.ts` → `src/storage/repositories.ts` → store in `indexedDbRepository.ts` → mapping in `cloudSync.ts` → state in `App.tsx` |
+| New tab | `AppTab` + `HOME_TILES` in `src/ui/Layout.tsx` → branch in `App.tsx` |
+| New window event | dispatch after write + listener in `App.tsx`/panel; both sides at once |
+| New auth screen | `src/ui/AccountPanel.tsx` (+ `src/domain/password.ts` for validation/mapping) |
+| New Supabase error text | `mapAuthError` in `src/domain/password.ts` + test |
+
+## Deployment notes
+
+- Push to `main` runs `.github/workflows/deploy.yml`: `npm ci` → `npm run lint` → `npm test` → `npm run build` (with `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` from repository **Variables**), then publishes `dist` to GitHub Pages.
+- A separate `.github/workflows/ci.yml` runs the same checks on pull requests.
+- Those values are public in the frontend bundle; only the publishable/anon key belongs there. Never print, commit, or request secret/service-role keys or SMTP passwords.
+- `.env` is gitignored; `.env.example` documents the two variables.

@@ -1,14 +1,15 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { LogIn, LogOut } from 'lucide-react';
+import { authRedirectUrl } from '../../domain/authRedirect';
 import {
   isExistingAccount,
   isRateLimitError,
   mapAuthError,
   parseRetryAfterSeconds,
   validateNewPassword,
-} from '../domain/password';
-import { isCloudConfigured, supabase } from '../storage/supabaseClient';
+} from '../../domain/password';
+import { isCloudConfigured, supabase } from '../../storage/supabaseClient';
 
 interface AccountPanelProps {
   user: User | null;
@@ -23,10 +24,6 @@ type SignedOutMode = 'password' | 'signup' | 'signup-verify' | 'otp' | 'otp-veri
 const labelStyle: CSSProperties = { display: 'block', fontWeight: 600, marginBottom: '0.65rem' };
 const hintStyle: CSSProperties = { margin: '0 0 0.6rem', color: 'var(--text-muted)' };
 const actionsStyle: CSSProperties = { display: 'flex', gap: '0.5rem', flexWrap: 'wrap' };
-
-function authRedirectUrl(): string {
-  return `${window.location.origin}${import.meta.env.BASE_URL}`;
-}
 
 interface PasswordFieldsProps {
   password: string;
@@ -224,7 +221,7 @@ export function AccountPanel({
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: { emailRedirectTo: authRedirectUrl() },
+        options: { emailRedirectTo: authRedirectUrl(window.location.origin, import.meta.env.BASE_URL) },
       });
       if (error) throw error;
       if (isExistingAccount(data.user)) {
@@ -302,7 +299,7 @@ export function AccountPanel({
     setIsError(false);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: authRedirectUrl(),
+        redirectTo: authRedirectUrl(window.location.origin, import.meta.env.BASE_URL),
       });
       if (error) throw error;
       setMessage('If an account exists for that email, a password reset link is on its way.');
