@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import type { AppRepositories } from '../storage/repositories';
+import type { AppRepositories } from '../../storage/repositories';
 import {
   getRecordCounts,
   getRemoteRecordCount,
   mergeLocalRecords,
   syncUserRecords,
   type SyncConflict,
-} from '../storage/cloudSync';
-import { getMigrationComplete, setMigrationComplete } from '../storage/indexedDbRepository';
-import { supabase } from '../storage/supabaseClient';
+} from '../../storage/cloudSync';
+import { getMigrationComplete, setMigrationComplete } from '../../storage/indexedDbRepository';
+import { supabase } from '../../storage/supabaseClient';
 
 interface CloudSyncPanelProps {
   user: User | null;

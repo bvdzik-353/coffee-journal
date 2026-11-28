@@ -336,6 +336,19 @@ Sekcja zapisana po przeglądzie repo 2026-11-27. **Nic z tego nie zostało jeszc
 To plan na kolejne sesje, nie lista błędów krytycznych: aplikacja działa, ale proces wydania
 i dwa największe pliki zaczynają przeszkadzać w dalszej pracy.
 
+### Status backlogu (aktualizacja)
+
+- [x] N1 — CI na pull requestach (`.github/workflows/ci.yml`)
+- [x] N2 — testy i lint przed deployem (`.github/workflows/deploy.yml`)
+- [ ] N3 — ochrona gałęzi `main` (manualnie w GitHub, wymaga dostępu do ustawień repo)
+- [x] N4 — konwencja branchy i szablon PR (`.github/pull_request_template.md` + AGENTS.md)
+- [ ] N5 — osobne środowisko testowe Supabase (manualnie, wymaga utworzenia projektu)
+- [x] N6 — `AGENTS.md`: sekcja „How it connects” + aktualizacja WIP
+- [x] N7 — rozbicie `App.tsx` (hooki `useAuthSession`, `useAppData`, `useCommunityCatalog` + widoki `JournalView`, `StatsView`; App.tsx 207 linii)
+- [x] N8 — częściowo: `AccountPanel` przeniesiony do `features/account/`, `authRedirectUrl` wydzielony do `domain/authRedirect.ts` + testy
+- [x] N9 — `CatalogView` pozostaje; `CloudSyncPanel` i `AccountPanel` przeniesione do `features/`
+- [ ] N10 — dług techniczny (opcjonalne, do zrobienia przy okazji)
+
 ### Zasady dla całego backlogu
 
 - Jeden punkt = jeden branch + jeden PR (po N1–N4). Nie łączyć refactoru z nową funkcją.
