@@ -1,9 +1,9 @@
 # Password authentication — execution plan and handoff
 
-This file is the execution checklist for the feature described in `ACCOUNT_AND_SYNC_PLAN.md`
-(password sign-in/sign-up, retained OTP, set/change password, password recovery).
-`ACCOUNT_AND_SYNC_PLAN.md` stays the requirements source; this file tracks **how** to build it and
-**how far** the work got.
+This file is the execution checklist for password authentication (password sign-in/sign-up,
+retained OTP, set/change password, password recovery). Requirements are captured in `README.md`
+(section "Configure cloud accounts and catalogs") and the Supabase migration; this file tracks
+**how** to build it and **how far** the work got.
 
 > **Resuming after an interrupted session:** read `AGENTS.md`, then the last entry in
 > [Dziennik postępu](#dziennik-postępu), then start at the first unchecked task in
