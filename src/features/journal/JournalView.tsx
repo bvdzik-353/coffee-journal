@@ -10,6 +10,7 @@ interface JournalViewProps {
   coffees: CoffeeBean[];
   sharedBeans: SharedCoffeeBean[];
   grinders: Grinder[];
+  sharedRecipes?: BrewRecipe[];
 }
 
 export function JournalView({
@@ -18,6 +19,7 @@ export function JournalView({
   coffees,
   sharedBeans,
   grinders,
+  sharedRecipes = [],
 }: JournalViewProps) {
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -56,7 +58,7 @@ export function JournalView({
         >
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const brew = brews[virtualRow.index];
-            const recipe = recipes.find((r) => r.id === brew.recipeId);
+            const recipe = recipes.find((r) => r.id === brew.recipeId) ?? sharedRecipes.find((r) => r.id === brew.recipeId);
             const bean = coffees.find((c) => c.id === brew.coffeeId);
             const sharedBean = sharedBeans.find((item) => item.id === brew.communityBeanId);
             const grinder = grinders.find((g) => g.id === brew.grinderId);

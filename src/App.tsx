@@ -164,6 +164,7 @@ export function App() {
           coffees={coffees}
           sharedBeans={sharedBeans}
           grinders={grinders}
+          sharedRecipes={sharedRecipes}
         />
       ) : activeTab === 'beans' ? (
         <BeansView
