@@ -86,10 +86,25 @@ function getDb(dbName = DB_NAME): Promise<IDBPDatabase<CoffeeJournalDB>> {
         }
       },
     });
-    dbPromise = opening.catch((error: unknown) => {
-      dbPromises.delete(dbName);
-      throw error;
-    });
+    dbPromise = opening
+      .then(async (db) => {
+        // Seed built-in recipes once, at database open time, instead of as a
+        // side effect of reading recipes. Keep the store non-empty for fresh
+        // databases and for databases whose recipes were all removed.
+        const recipeCount = await db.count('recipes');
+        if (recipeCount === 0) {
+          const tx = db.transaction('recipes', 'readwrite');
+          for (const recipe of DEFAULT_RECIPES) {
+            await tx.store.put(recipe);
+          }
+          await tx.done;
+        }
+        return db;
+      })
+      .catch((error: unknown) => {
+        dbPromises.delete(dbName);
+        throw error;
+      });
     dbPromises.set(dbName, dbPromise);
   }
   return dbPromise;
@@ -279,14 +294,7 @@ class IndexedDbRecipeRepository implements RecipeRepository {
 
   async getAll(): Promise<BrewRecipe[]> {
     const db = await getDb(this.dbName);
-    const items = await db.getAll('recipes');
-    if (items.length === 0) {
-      for (const recipe of DEFAULT_RECIPES) {
-        await db.put('recipes', recipe);
-      }
-      return DEFAULT_RECIPES;
-    }
-    return items;
+    return await db.getAll('recipes');
   }
   async getById(id: string): Promise<BrewRecipe | undefined> {
     return (await getDb(this.dbName)).get('recipes', id);
@@ -305,7 +313,9 @@ class IndexedDbRecipeRepository implements RecipeRepository {
   }
   async delete(id: string): Promise<void> {
     const db = await getDb(this.dbName);
-    if (this.userId) {
+    const existing = await db.get('recipes', id);
+    const isBuiltIn = Boolean(existing?.isBuiltIn);
+    if (this.userId && !isBuiltIn) {
       const tx = db.transaction(['recipes', 'syncQueue'], 'readwrite');
       await tx.objectStore('recipes').delete(id);
       await tx.objectStore('syncQueue').put(createSyncQueueItem(this.userId, 'recipes', id, 'delete'));

@@ -1,6 +1,8 @@
 import type { BrewMethodId } from './types';
 
-export type CommunityCatalogKind = 'grinder' | 'brew_method' | 'coffee_bean';
+import type { BrewRecipe, BrewStep } from './types';
+
+export type CommunityCatalogKind = 'grinder' | 'brew_method' | 'coffee_bean' | 'recipe';
 
 export interface CommunityCatalogEntry {
   id: string;
@@ -44,5 +46,77 @@ export function getCatalogEntryLabel(entry: CommunityCatalogEntry): string {
   if (entry.kind === 'grinder') {
     return [entry.payload.brand, entry.payload.model].filter((value) => typeof value === 'string').join(' ') || 'Unnamed grinder';
   }
+  if (entry.kind === 'recipe') {
+    return typeof entry.payload.name === 'string' ? entry.payload.name : 'Unnamed recipe';
+  }
   return typeof entry.payload.name === 'string' ? entry.payload.name : 'Unnamed catalog entry';
+}
+
+export function toSharedRecipes(entries: CommunityCatalogEntry[]): BrewRecipe[] {
+  return entries.flatMap((entry) => {
+    if (entry.kind !== 'recipe') return [];
+    const payload = entry.payload;
+    const name = payload.name;
+    if (typeof name !== 'string' || !name.trim()) return [];
+
+    const author = typeof payload.author === 'string' ? payload.author : undefined;
+    const method = typeof payload.method === 'string' ? payload.method : 'other';
+    const baseCoffeeGrams = Number(payload.baseCoffeeGrams);
+    const baseWaterGrams = Number(payload.baseWaterGrams);
+    if (!Number.isFinite(baseCoffeeGrams) || baseCoffeeGrams <= 0) return [];
+    if (!Number.isFinite(baseWaterGrams) || baseWaterGrams <= 0) return [];
+
+    const rawSteps = Array.isArray(payload.steps) ? payload.steps : [];
+    const steps: BrewStep[] = rawSteps.flatMap((raw, index) => {
+      if (typeof raw !== 'object' || raw === null) return [];
+      const record = raw as Record<string, unknown>;
+      const label = record.label;
+      const durationSec = Number(record.durationSec);
+      const targetWaterGrams = Number(record.targetWaterGrams);
+      if (typeof label !== 'string' || !label.trim()) return [];
+      if (!Number.isFinite(durationSec) || durationSec <= 0) return [];
+      if (!Number.isFinite(targetWaterGrams) || targetWaterGrams < 0) return [];
+      const pourDurationSec =
+        record.pourDurationSec === undefined || record.pourDurationSec === null
+          ? undefined
+          : Number(record.pourDurationSec);
+      if (pourDurationSec !== undefined && (!Number.isFinite(pourDurationSec) || pourDurationSec < 0)) return [];
+      const tip = typeof record.tip === 'string' ? record.tip : undefined;
+      const id = typeof record.id === 'string' && record.id.trim() ? record.id : `step-${index + 1}`;
+      return [
+        {
+          id,
+          label: label.trim(),
+          durationSec,
+          pourDurationSec,
+          targetWaterGrams,
+          tip,
+        },
+      ];
+    });
+
+    if (steps.length === 0) return [];
+    if (steps[steps.length - 1].targetWaterGrams !== baseWaterGrams) return [];
+
+    const waterTempC =
+      payload.waterTempC === undefined || payload.waterTempC === null
+        ? undefined
+        : Number(payload.waterTempC);
+    if (waterTempC !== undefined && (!Number.isFinite(waterTempC) || waterTempC < 0 || waterTempC > 100)) return [];
+
+    const recipe: BrewRecipe = {
+      id: entry.id,
+      name: name.trim(),
+      author,
+      method,
+      isBuiltIn: false,
+      baseCoffeeGrams,
+      baseWaterGrams,
+      waterTempC,
+      steps,
+      updatedAt: entry.updated_at,
+    };
+
+    return [recipe];
+  });
 }
