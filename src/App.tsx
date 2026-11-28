@@ -17,6 +17,8 @@ import { supabase, isCloudConfigured, isRecoveryRedirect, initialRecoveryError }
 import { AccountPanel } from './features/account/AccountPanel';
 import { CloudSyncPanel } from './features/sync/CloudSyncPanel';
 import { Layout, type AppTab } from './ui/Layout';
+import { OfflineBanner } from './ui/OfflineBanner';
+import { UpdateToast } from './ui/UpdateToast';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(
@@ -103,17 +105,23 @@ export function App() {
 
 
   return (
-    <Layout
-      activeTab={activeTab}
-      onSelectTab={selectTab}
-      cloudConfigured={isCloudConfigured}
-      isAdmin={isAdmin}
-    >
+    <>
+      <OfflineBanner />
+      <Layout
+        activeTab={activeTab}
+        onSelectTab={selectTab}
+        cloudConfigured={isCloudConfigured}
+        isAdmin={isAdmin}
+      >
       {appError && !isLoading && hasCurrentUserData && (
         <p role="alert" style={{ color: 'var(--primary)' }}>{appError}</p>
       )}
       {!isAuthReady || (isLoading && !hasCurrentUserData) || (!hasCurrentUserData && !currentUserLoadFailed) ? (
-        <div className="card" role="status">Loading local data...</div>
+        <div className="card skeleton skeleton-card" role="status" aria-label="Loading local data">
+          <div className="skeleton skeleton-line" style={{ width: '60%' }} />
+          <div className="skeleton skeleton-line" style={{ width: '40%' }} />
+          <div className="skeleton skeleton-line" style={{ width: '80%' }} />
+        </div>
       ) : currentUserLoadFailed ? (
         <div className="card">
           <p role="alert">
@@ -201,6 +209,8 @@ export function App() {
         />
       )}
     </Layout>
+    <UpdateToast />
+    </>
   );
 }
 
