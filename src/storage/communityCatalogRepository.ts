@@ -69,6 +69,28 @@ export async function reviewCommunityCatalogSubmission(
   if (error) throw error;
 }
 
+export async function adminUpdateCommunityEntry(
+  client: SupabaseClient,
+  entryId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const { error } = await client.rpc('admin_update_community_entry', {
+    p_entry_id: entryId,
+    p_payload: payload,
+  });
+  if (error) throw error;
+}
+
+export async function adminDeleteCommunityEntry(
+  client: SupabaseClient,
+  entryId: string
+): Promise<void> {
+  const { error } = await client.rpc('admin_delete_community_entry', {
+    p_entry_id: entryId,
+  });
+  if (error) throw error;
+}
+
 export function toSharedBrewMethods(entries: CommunityCatalogEntry[]): SharedBrewMethod[] {
   const methodByKey = new Map<string, SharedBrewMethod>();
   for (const entry of entries) {

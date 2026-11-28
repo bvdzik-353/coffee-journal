@@ -64,6 +64,7 @@ export function RecipesView({
   const [isSaving, setIsSaving] = useState(false);
   const [submittingRecipeId, setSubmittingRecipeId] = useState<string | null>(null);
   const [copyingRecipeId, setCopyingRecipeId] = useState<string | null>(null);
+  const [expandedCommunityId, setExpandedCommunityId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -349,15 +350,45 @@ export function RecipesView({
                 {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
             </div>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={copyingRecipeId === recipe.id}
-              onClick={() => void handleCopyCommunityRecipe(recipe)}
-              aria-label={`Copy ${recipe.name} to my recipes`}
-            >
-              <span>{copyingRecipeId === recipe.id ? 'Copying…' : 'Copy to my recipes'}</span>
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setExpandedCommunityId((current) => (current === recipe.id ? null : recipe.id))}
+              >
+                {expandedCommunityId === recipe.id ? 'Hide details' : 'Recipe details'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={copyingRecipeId === recipe.id}
+                onClick={() => void handleCopyCommunityRecipe(recipe)}
+                aria-label={`Copy ${recipe.name} to my recipes`}
+              >
+                <span>{copyingRecipeId === recipe.id ? 'Copying…' : 'Copy to my recipes'}</span>
+              </button>
+            </div>
+            {expandedCommunityId === recipe.id && (
+              <div className="recipe-step" style={{ marginTop: '0.5rem' }}>
+                <div><strong>Name:</strong> {recipe.name}</div>
+                {recipe.author ? <div><strong>Author:</strong> {recipe.author}</div> : null}
+                <div><strong>Method:</strong> {brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method}</div>
+                <div><strong>Coffee / Water:</strong> {recipe.baseCoffeeGrams} g / {recipe.baseWaterGrams} g</div>
+                {recipe.waterTempC !== undefined && recipe.waterTempC !== null ? <div><strong>Temperature:</strong> {recipe.waterTempC} °C</div> : null}
+                <div style={{ marginTop: '0.5rem', fontWeight: 600 }}>Steps</div>
+                <ol style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
+                  {recipe.steps.map((step) => (
+                    <li key={step.id} style={{ marginBottom: '0.35rem' }}>
+                      <strong>{step.label}</strong>
+                      {' — '}
+                      {step.durationSec} s, {step.targetWaterGrams} g water
+                      {step.pourDurationSec !== undefined ? `, pour ${step.pourDurationSec} s` : ''}
+                      {step.tip ? ` — ${step.tip}` : ''}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </article>
         ))}
       </section>

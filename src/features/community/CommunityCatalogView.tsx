@@ -6,7 +6,8 @@ import type {
   CommunityCatalogKind,
   CommunityCatalogSubmission,
 } from '../../domain/communityCatalog';
-import { getCatalogEntryLabel } from '../../domain/communityCatalog';
+import { getCatalogEntryLabel, toSharedRecipes } from '../../domain/communityCatalog';
+import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import {
   getCommunityCatalog,
   getMyCatalogSubmissions,
@@ -71,6 +72,7 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -282,6 +284,42 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
                 <Pencil size={16} />
               </button>
             )}
+            {entry.kind === 'recipe' && (
+              <button type="button" className="btn-secondary" onClick={() => setExpandedEntryId((current) => (current === entry.id ? null : entry.id))} aria-expanded={expandedEntryId === entry.id}>
+                {expandedEntryId === entry.id ? 'Hide recipe details' : 'Recipe details'}
+              </button>
+            )}
+            {entry.kind === 'recipe' && expandedEntryId === entry.id ? (
+              <div style={{ marginTop: '0.5rem' }}>
+                {(() => {
+                  const recipe = toSharedRecipes([entry])[0];
+                  if (!recipe) {
+                    return <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>This entry could not be loaded.</p>;
+                  }
+                  return (
+                    <div className="recipe-step" style={{ padding: '0.75rem' }}>
+                      <div><strong>Name:</strong> {recipe.name}</div>
+                      {recipe.author ? <div><strong>Author:</strong> {recipe.author}</div> : null}
+                      <div><strong>Method:</strong> {DEFAULT_BREW_METHODS.find((method) => method.id === recipe.method)?.name ?? recipe.method}</div>
+                      <div><strong>Coffee / Water:</strong> {recipe.baseCoffeeGrams} g / {recipe.baseWaterGrams} g</div>
+                      {recipe.waterTempC !== undefined && recipe.waterTempC !== null ? <div><strong>Temperature:</strong> {recipe.waterTempC} °C</div> : null}
+                      <div style={{ marginTop: '0.5rem', fontWeight: 600 }}>Steps</div>
+                      <ol style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
+                        {recipe.steps.map((step) => (
+                          <li key={step.id} style={{ marginBottom: '0.35rem' }}>
+                            <strong>{step.label}</strong>
+                            {' — '}
+                            {step.durationSec} s, {step.targetWaterGrams} g water
+                            {step.pourDurationSec !== undefined ? `, pour ${step.pourDurationSec} s` : ''}
+                            {step.tip ? ` — ${step.tip}` : ''}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : null}
           </article>
         ))}
       </section>

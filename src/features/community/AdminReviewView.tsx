@@ -1,25 +1,66 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
-import type { CommunityCatalogSubmission } from '../../domain/communityCatalog';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import type { CommunityCatalogEntry, CommunityCatalogSubmission } from '../../domain/communityCatalog';
 import { getCatalogEntryLabel } from '../../domain/communityCatalog';
+import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
+import type { BrewMethodId } from '../../domain/types';
 import {
+  adminDeleteCommunityEntry,
+  adminUpdateCommunityEntry,
+  getCommunityCatalog,
   getPendingCatalogSubmissions,
   reviewCommunityCatalogSubmission,
 } from '../../storage/communityCatalogRepository';
 import { supabase } from '../../storage/supabaseClient';
 
+interface AdminRecipeStepForm {
+  id: string;
+  label: string;
+  durationSec: string;
+  pourDurationSec: string;
+  targetWaterGrams: string;
+  tip: string;
+}
+
+function createAdminStep(targetWaterGrams = '250'): AdminRecipeStepForm {
+  return {
+    id: crypto.randomUUID(),
+    label: '',
+    durationSec: '30',
+    pourDurationSec: '',
+    targetWaterGrams,
+    tip: '',
+  };
+}
+
 export function AdminReviewView() {
   const [submissions, setSubmissions] = useState<CommunityCatalogSubmission[]>([]);
+  const [entries, setEntries] = useState<CommunityCatalogEntry[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [busySubmissionId, setBusySubmissionId] = useState('');
+  const [busyEntryId, setBusyEntryId] = useState('');
+  const [isSavingEntry, setIsSavingEntry] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editAuthor, setEditAuthor] = useState('');
+  const [editMethod, setEditMethod] = useState<BrewMethodId>('v60');
+  const [editCoffeeGrams, setEditCoffeeGrams] = useState('15');
+  const [editWaterGrams, setEditWaterGrams] = useState('250');
+  const [editWaterTempC, setEditWaterTempC] = useState('');
+  const [editSteps, setEditSteps] = useState<AdminRecipeStepForm[]>([]);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
     try {
-      setSubmissions(await getPendingCatalogSubmissions(supabase));
+      const [pending, catalog] = await Promise.all([
+        getPendingCatalogSubmissions(supabase),
+        getCommunityCatalog(supabase),
+      ]);
+      setSubmissions(pending);
+      setEntries(catalog);
       setErrorMessage('');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not load pending submissions.');
@@ -54,6 +95,133 @@ export function AdminReviewView() {
       setBusySubmissionId('');
     }
   };
+
+  const startEdit = (entry: CommunityCatalogEntry) => {
+    const payload = entry.payload as Record<string, unknown>;
+    const rawSteps = Array.isArray(payload.steps) ? payload.steps : [];
+    setEditingEntryId(entry.id);
+    setEditName(typeof payload.name === 'string' ? payload.name : '');
+    setEditAuthor(typeof payload.author === 'string' ? payload.author : '');
+    setEditMethod(typeof payload.method === 'string' ? payload.method : 'other');
+    setEditCoffeeGrams(String(payload.baseCoffeeGrams ?? 15));
+    setEditWaterGrams(String(payload.baseWaterGrams ?? 250));
+    setEditWaterTempC(payload.waterTempC === undefined || payload.waterTempC === null ? '' : String(payload.waterTempC));
+    setEditSteps(
+      rawSteps.map((raw, index) => {
+        const record = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+        return {
+          id: typeof record.id === 'string' && record.id.trim() ? record.id : `step-${index + 1}`,
+          label: typeof record.label === 'string' ? record.label : '',
+          durationSec: String(record.durationSec ?? 30),
+          pourDurationSec: record.pourDurationSec === undefined || record.pourDurationSec === null ? '' : String(record.pourDurationSec),
+          targetWaterGrams: String(record.targetWaterGrams ?? 250),
+          tip: typeof record.tip === 'string' ? record.tip : '',
+        };
+      })
+    );
+  };
+
+  const updateEditStep = (id: string, patch: Partial<AdminRecipeStepForm>) => {
+    setEditSteps((current) => current.map((step) => (step.id === id ? { ...step, ...patch } : step)));
+  };
+
+  const handleSaveEditedEntry = async () => {
+    if (!supabase || !editingEntryId) return;
+    const name = editName.trim();
+    const baseCoffeeGrams = Number(editCoffeeGrams);
+    const baseWaterGrams = Number(editWaterGrams);
+    const parsedTemp = editWaterTempC.trim() ? Number(editWaterTempC) : undefined;
+
+    if (!name || !Number.isFinite(baseCoffeeGrams) || baseCoffeeGrams <= 0 || !Number.isFinite(baseWaterGrams) || baseWaterGrams <= 0 ||
+      (parsedTemp !== undefined && (!Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 100))) {
+      setErrorMessage('Enter a recipe name, positive coffee and water amounts, and a valid temperature (0–100°C).');
+      return;
+    }
+    if (editSteps.length === 0) {
+      setErrorMessage('Add at least one recipe step.');
+      return;
+    }
+
+    const parsedSteps: Array<Record<string, unknown>> = [];
+    let previousTarget = 0;
+    for (const step of editSteps) {
+      const durationSec = Number(step.durationSec);
+      const targetWaterGrams = Number(step.targetWaterGrams);
+      const pourDurationSec = step.pourDurationSec.trim() ? Number(step.pourDurationSec) : undefined;
+      if (
+        !step.label.trim() ||
+        !Number.isFinite(durationSec) ||
+        durationSec <= 0 ||
+        !Number.isFinite(targetWaterGrams) ||
+        targetWaterGrams < previousTarget ||
+        targetWaterGrams > baseWaterGrams ||
+        (pourDurationSec !== undefined && (!Number.isFinite(pourDurationSec) || pourDurationSec < 0 || pourDurationSec > durationSec))
+      ) {
+        setErrorMessage('Check each step: labels, duration, pour time, and rising water targets must be valid.');
+        return;
+      }
+      parsedSteps.push({
+        id: step.id,
+        label: step.label.trim(),
+        durationSec,
+        pourDurationSec,
+        targetWaterGrams,
+        tip: step.tip.trim() || undefined,
+      });
+      previousTarget = targetWaterGrams;
+    }
+    if (parsedSteps[parsedSteps.length - 1].targetWaterGrams !== baseWaterGrams) {
+      setErrorMessage('The final step water target must match the recipe water amount.');
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      name,
+      author: editAuthor.trim() || undefined,
+      method: editMethod,
+      baseCoffeeGrams,
+      baseWaterGrams,
+      waterTempC: parsedTemp,
+      steps: parsedSteps,
+    };
+
+    setIsSavingEntry(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await adminUpdateCommunityEntry(supabase, editingEntryId, payload);
+      setStatusMessage('Community entry updated.');
+      setEditingEntryId(null);
+      await refresh();
+      window.dispatchEvent(new Event('coffee-journal-community-updated'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not update the community entry.');
+    } finally {
+      setIsSavingEntry(false);
+    }
+  };
+
+  const handleDeleteEntry = async (entry: CommunityCatalogEntry) => {
+    if (!supabase) return;
+    const label = getCatalogEntryLabel(entry);
+    if (!window.confirm(`Delete the community recipe "${label}"? This cannot be undone.`)) return;
+
+    setBusyEntryId(entry.id);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await adminDeleteCommunityEntry(supabase, entry.id);
+      setStatusMessage('Community entry deleted.');
+      await refresh();
+      window.dispatchEvent(new Event('coffee-journal-community-updated'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not delete the community entry.');
+    } finally {
+      setBusyEntryId('');
+    }
+  };
+
+  const publishedEntries = entries.filter((entry) => entry.kind === 'recipe');
 
   if (!supabase) return <div className="card">Cloud configuration is required for catalog review.</div>;
 
@@ -136,6 +304,113 @@ export function AdminReviewView() {
           </div>
         </article>
       ))}
+
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Published community recipes ({publishedEntries.length})</h2>
+        {publishedEntries.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No community recipes have been published yet.</p>
+        ) : publishedEntries.map((entry) => (
+          <article className="recipe-list-item" key={entry.id}>
+            <div>
+              <strong>{getCatalogEntryLabel(entry)}</strong>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                {entry.kind.replace('_', ' ')} · {String(entry.payload.method ?? '—')} · {String(entry.payload.baseCoffeeGrams ?? '—')} g / {String(entry.payload.baseWaterGrams ?? '—')} g
+              </div>
+            </div>
+            {editingEntryId === entry.id ? (
+              <div style={{ marginTop: '0.75rem' }}>
+                <div className="recipe-form-grid">
+                  <label>
+                    Name *
+                    <input className="input-field" value={editName} onChange={(event) => setEditName(event.target.value)} />
+                  </label>
+                  <label>
+                    Author
+                    <input className="input-field" value={editAuthor} onChange={(event) => setEditAuthor(event.target.value)} />
+                  </label>
+                  <label>
+                    Method
+                    <select className="input-field" value={editMethod} onChange={(event) => setEditMethod(event.target.value as BrewMethodId)}>
+                      {DEFAULT_BREW_METHODS.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Coffee [g] *
+                    <input className="input-field" type="number" min="0.1" step="0.1" value={editCoffeeGrams} onChange={(event) => setEditCoffeeGrams(event.target.value)} />
+                  </label>
+                  <label>
+                    Water [g] *
+                    <input className="input-field" type="number" min="0.1" step="0.1" value={editWaterGrams} onChange={(event) => setEditWaterGrams(event.target.value)} />
+                  </label>
+                  <label>
+                    Water Temperature [°C]
+                    <input className="input-field" type="number" min="0" max="100" step="0.5" value={editWaterTempC} onChange={(event) => setEditWaterTempC(event.target.value)} />
+                  </label>
+                </div>
+
+                <div style={{ fontWeight: 700, margin: '0.75rem 0 0.4rem' }}>Steps</div>
+                {editSteps.map((step, index) => (
+                  <fieldset className="recipe-step" key={step.id}>
+                    <legend>Step {index + 1}</legend>
+                    <div className="recipe-form-grid">
+                      <label>
+                        Name *
+                        <input className="input-field" required value={step.label} onChange={(event) => updateEditStep(step.id, { label: event.target.value })} />
+                      </label>
+                      <label>
+                        Duration [s] *
+                        <input className="input-field" type="number" min="0.1" step="0.1" required value={step.durationSec} onChange={(event) => updateEditStep(step.id, { durationSec: event.target.value })} />
+                      </label>
+                      <label>
+                        Pour Duration [s]
+                        <input className="input-field" type="number" min="0" step="0.1" value={step.pourDurationSec} onChange={(event) => updateEditStep(step.id, { pourDurationSec: event.target.value })} />
+                      </label>
+                      <label>
+                        Target Water [g] *
+                        <input className="input-field" type="number" min="0" step="0.1" required value={step.targetWaterGrams} onChange={(event) => updateEditStep(step.id, { targetWaterGrams: event.target.value })} />
+                      </label>
+                      <label>
+                        Tip
+                        <input className="input-field" value={step.tip} onChange={(event) => updateEditStep(step.id, { tip: event.target.value })} />
+                      </label>
+                    </div>
+                    <button type="button" className="btn-secondary" disabled={editSteps.length === 1} onClick={() => setEditSteps((current) => current.filter((item) => item.id !== step.id))}>
+                      Remove step
+                    </button>
+                  </fieldset>
+                ))}
+                <button type="button" className="btn-secondary" onClick={() => setEditSteps((current) => [...current, createAdminStep(editWaterGrams || '250')])}>
+                  <Plus size={18} />
+                  <span>Add Step</span>
+                </button>
+
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                  <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedEntry}>
+                    <Check size={16} />
+                    <span>Save Changes</span>
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setEditingEntryId(null)}>
+                    <X size={16} />
+                    <span>Cancel</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                <button type="button" className="btn-secondary" disabled={busyEntryId === entry.id} onClick={() => startEdit(entry)}>
+                  <Pencil size={16} />
+                  <span>Edit</span>
+                </button>
+                <button type="button" className="btn-secondary" disabled={busyEntryId === entry.id} onClick={() => void handleDeleteEntry(entry)}>
+                  <Trash2 size={16} />
+                  <span>Delete</span>
+                </button>
+              </div>
+            )}
+          </article>
+        ))}
+      </section>
+
       {errorMessage && <p role="alert" style={{ color: 'var(--primary)' }}>{errorMessage}</p>}
       {statusMessage && <p role="status" style={{ color: 'var(--accent)' }}>{statusMessage}</p>}
     </div>
