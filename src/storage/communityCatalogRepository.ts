@@ -3,6 +3,7 @@ import type {
   CommunityCatalogEntry,
   CommunityCatalogKind,
   CommunityCatalogSubmission,
+  CommunityCoffeeRating,
   SharedCoffeeBean,
   SharedBrewMethod,
   SharedGrinder,
@@ -89,6 +90,74 @@ export async function adminDeleteCommunityEntry(
     p_entry_id: entryId,
   });
   if (error) throw error;
+}
+
+export async function adminUpdateCommunityMethod(
+  client: SupabaseClient,
+  entryId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const { error } = await client.rpc('admin_update_community_method', {
+    p_entry_id: entryId,
+    p_payload: payload,
+  });
+  if (error) throw error;
+}
+
+export async function adminUpdateCommunityBean(
+  client: SupabaseClient,
+  entryId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const { error } = await client.rpc('admin_update_community_bean', {
+    p_entry_id: entryId,
+    p_payload: payload,
+  });
+  if (error) throw error;
+}
+
+export async function submitCommunityCoffeeRating(
+  client: SupabaseClient,
+  coffeeEntryId: string,
+  rating: number,
+  note?: string
+): Promise<void> {
+  const { error } = await client.rpc('submit_community_coffee_rating', {
+    p_coffee_entry_id: coffeeEntryId,
+    p_rating: rating,
+    p_note: note ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function getCommunityCoffeeRatings(
+  client: SupabaseClient,
+  coffeeEntryId: string
+): Promise<CommunityCoffeeRating[]> {
+  const { data, error } = await client.rpc('get_community_coffee_ratings', {
+    p_coffee_entry_id: coffeeEntryId,
+  });
+  if (error) throw error;
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
+    id: String(row.id),
+    user_id: String(row.user_id),
+    rating: Number(row.rating),
+    note: typeof row.note === 'string' ? row.note : null,
+    created_at: String(row.created_at),
+  }));
+}
+
+export async function getCommunityCoffeeAverage(
+  client: SupabaseClient,
+  coffeeEntryId: string
+): Promise<number | null> {
+  const { data, error } = await client.rpc('get_community_coffee_average', {
+    p_coffee_entry_id: coffeeEntryId,
+  });
+  if (error) throw error;
+  const average = typeof data === 'number' ? data : Number(data ?? 0);
+  return average > 0 ? average : null;
 }
 
 export function toSharedBrewMethods(entries: CommunityCatalogEntry[]): SharedBrewMethod[] {

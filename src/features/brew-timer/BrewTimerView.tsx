@@ -12,6 +12,7 @@ interface BrewTimerViewProps {
   grinders: Grinder[];
   sharedGrinders?: SharedGrinder[];
   sharedBeans?: SharedCoffeeBean[];
+  sharedCoffeeAverages?: Record<string, number>;
   onSaveBrew: (entry: BrewLogEntry) => Promise<void>;
 }
 
@@ -28,6 +29,7 @@ export function BrewTimerView({
   grinders,
   sharedGrinders = [],
   sharedBeans = [],
+  sharedCoffeeAverages = {},
   onSaveBrew,
 }: BrewTimerViewProps) {
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(recipes[0]?.id ?? '');
@@ -345,6 +347,9 @@ export function BrewTimerView({
           {selectedRecipe.waterTempC && (
             <span className="badge">Temp: {selectedRecipe.waterTempC}°C</span>
           )}
+          {selectedCommunityBeanId && sharedCoffeeAverages[selectedCommunityBeanId] ? (
+            <span className="badge">Community coffee rating: {sharedCoffeeAverages[selectedCommunityBeanId]}/5</span>
+          ) : null}
         </div>
       </div>
 

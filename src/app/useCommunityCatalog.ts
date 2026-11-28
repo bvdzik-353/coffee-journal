@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CommunityCatalogEntry } from '../domain/communityCatalog';
+import { getCommunityCoffeeAverage } from '../storage/communityCatalogRepository';
 
 export interface UseCommunityCatalogResult {
   entries: CommunityCatalogEntry[];
   error: string;
   refresh: () => void;
+  coffeeAverages: Record<string, number>;
 }
 
 export function useCommunityCatalog(client: SupabaseClient | null): UseCommunityCatalogResult {
   const [entries, setEntries] = useState<CommunityCatalogEntry[]>([]);
   const [error, setError] = useState('');
+  const [coffeeAverages, setCoffeeAverages] = useState<Record<string, number>>({});
 
   const refresh = useCallback(() => {
     if (!client) return;
@@ -19,13 +22,22 @@ export function useCommunityCatalog(client: SupabaseClient | null): UseCommunity
       .select('id,kind,payload,created_at,updated_at')
       .order('kind')
       .order('created_at')
-      .then(({ data, error: err }) => {
+      .then(async ({ data, error: err }) => {
         if (err) {
           setError(err.message);
           return;
         }
-        setEntries((data ?? []) as CommunityCatalogEntry[]);
+        const nextEntries = (data ?? []) as CommunityCatalogEntry[];
+        setEntries(nextEntries);
         setError('');
+        const averages: Record<string, number> = {};
+        const coffeeEntries = nextEntries.filter((entry) => entry.kind === 'coffee_bean');
+        await Promise.all(
+          coffeeEntries.map(async (entry) => {
+            averages[entry.id] = (await getCommunityCoffeeAverage(client, entry.id)) ?? 0;
+          })
+        );
+        setCoffeeAverages(averages);
       });
   }, [client]);
 
@@ -39,5 +51,5 @@ export function useCommunityCatalog(client: SupabaseClient | null): UseCommunity
     };
   }, [client, refresh]);
 
-  return { entries, error, refresh };
+  return { entries, error, refresh, coffeeAverages };
 }
