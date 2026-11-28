@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mapAuthError, MIN_PASSWORD_LENGTH, validateNewPassword } from './password';
+import {
+  isExistingAccount,
+  mapAuthError,
+  MIN_PASSWORD_LENGTH,
+  parseRetryAfterSeconds,
+  validateNewPassword,
+} from './password';
 
 describe('validateNewPassword', () => {
   it('rejects passwords shorter than the minimum', () => {
@@ -44,5 +50,40 @@ describe('mapAuthError', () => {
 
   it('keeps unknown messages unchanged', () => {
     expect(mapAuthError('Something unexpected happened')).toBe('Something unexpected happened');
+  });
+});
+
+describe('isExistingAccount', () => {
+  it('detects the obfuscated user returned for an existing email', () => {
+    expect(isExistingAccount({ identities: [] })).toBe(true);
+  });
+
+  it('does not flag a real new user', () => {
+    expect(isExistingAccount({ identities: [{ id: 'identity-1' }] })).toBe(false);
+  });
+
+  it('handles missing users and identities', () => {
+    expect(isExistingAccount(null)).toBe(false);
+    expect(isExistingAccount(undefined)).toBe(false);
+    expect(isExistingAccount({ identities: null })).toBe(false);
+  });
+});
+
+describe('parseRetryAfterSeconds', () => {
+  it('reads the remaining wait from a Supabase rate-limit error', () => {
+    expect(
+      parseRetryAfterSeconds(
+        'For security purposes, you can only request this after 34 seconds.'
+      )
+    ).toBe(34);
+  });
+
+  it('supports the singular form', () => {
+    expect(parseRetryAfterSeconds('You can only request this after 1 second.')).toBe(1);
+  });
+
+  it('returns null when there is no wait to read', () => {
+    expect(parseRetryAfterSeconds('Email rate limit exceeded')).toBeNull();
+    expect(parseRetryAfterSeconds('')).toBeNull();
   });
 });
