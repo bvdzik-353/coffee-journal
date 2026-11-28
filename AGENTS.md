@@ -20,6 +20,42 @@ npx vitest run src/domain/timer.test.ts -t "name"  # single test
 
 - Operate only inside `C:\dev`. Do not read, create, modify, or delete files outside that folder, and do not create worktrees or temp files elsewhere. Ask first if a task seems to require it.
 - Never commit, push, force-push, or open a PR without explicit user approval. When asking, state what changed, which files, the approach taken, and the verification results (`npm test`, `npm run lint`, `npm run build`).
+- Even after approval, **do not execute** `git commit` / `git push` / `gh pr create` yourself. Provide the exact terminal path (working directory) and the exact commands so the user runs them. Branches are cheap: one topic = one branch = one PR.
+
+## Making changes (branch + PR workflow)
+
+`main` is protected by the `Protect main` ruleset: no direct push, no force push, no deletion; every change requires a pull request with a green `verify` check. Branches are lightweight pointers — create one per topic.
+
+1. Start from a fresh `main`:
+   ```powershell
+   git switch main
+   git pull
+   ```
+2. Create a topic branch (`feat/...`, `fix/...`, `refactor/...`, `chore/...`, `docs/...`):
+   ```powershell
+   git switch -c feat/krotka-nazwa
+   ```
+3. Make changes, then verify before pushing:
+   ```powershell
+   npm run lint
+   npm test
+   npm run build
+   ```
+4. Commit and push the branch:
+   ```powershell
+   git add -A
+   git commit -m "feat: co zmieniles"
+   git push -u origin feat/krotka-nazwa
+   ```
+5. Open the PR from the link Git prints (or repo → Compare & pull request). Wait for the green `verify` check, then **Squash and merge** → **Delete branch**.
+6. Return locally to `main`:
+   ```powershell
+   git switch main
+   git pull
+   git branch -d feat/krotka-nazwa
+   ```
+
+Deploy to GitHub Pages runs automatically after a merge to `main`. The agent never executes commit/push/PR creation — it gives the commands above for the user to run.
 
 ## Toolchain quirks
 
