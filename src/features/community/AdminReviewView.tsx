@@ -75,9 +75,48 @@ export function AdminReviewView() {
             })}</strong>
             <span className="badge">{submission.kind.replace('_', ' ')}</span>
           </div>
-          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '0.85rem' }}>
-            {JSON.stringify(submission.payload, null, 2)}
-          </pre>
+          {submission.kind === 'recipe' ? (
+            <div style={{ margin: '0.75rem 0', fontSize: '0.9rem' }}>
+              {(() => {
+                const payload = submission.payload as Record<string, unknown>;
+                const steps = Array.isArray(payload.steps) ? payload.steps : [];
+                return (
+                  <>
+                    <div><strong>Name:</strong> {String(payload.name ?? '—')}</div>
+                    {payload.author ? <div><strong>Author:</strong> {String(payload.author)}</div> : null}
+                    <div><strong>Method:</strong> {String(payload.method ?? '—')}</div>
+                    <div><strong>Coffee / Water:</strong> {String(payload.baseCoffeeGrams ?? '—')} g / {String(payload.baseWaterGrams ?? '—')} g</div>
+                    {payload.waterTempC !== undefined && payload.waterTempC !== null ? (
+                      <div><strong>Temperature:</strong> {String(payload.waterTempC)} °C</div>
+                    ) : null}
+                    <div style={{ marginTop: '0.5rem', fontWeight: 600 }}>Steps</div>
+                    <ol style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
+                      {steps.map((step, index) => {
+                        const record = (typeof step === 'object' && step !== null ? step : {}) as Record<string, unknown>;
+                        return (
+                          <li key={String(record.id ?? index)} style={{ marginBottom: '0.35rem' }}>
+                            <strong>{String(record.label ?? `Step ${index + 1}`)}</strong>
+                            {' — '}
+                            {String(record.durationSec ?? '—')} s, {String(record.targetWaterGrams ?? '—')} g water
+                            {record.pourDurationSec !== undefined && record.pourDurationSec !== null
+                              ? `, pour ${String(record.pourDurationSec)} s`
+                              : ''}
+                            {typeof record.tip === 'string' && record.tip.trim()
+                              ? ` — ${record.tip}`
+                              : ''}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </>
+                );
+              })()}
+            </div>
+          ) : (
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '0.85rem' }}>
+              {JSON.stringify(submission.payload, null, 2)}
+            </pre>
+          )}
           <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.65rem' }}>
             Review note (required for rejection)
             <textarea className="input-field" rows={2} maxLength={500} value={notes[submission.id] ?? ''}
