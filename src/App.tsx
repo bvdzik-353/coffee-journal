@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_BREW_METHODS } from './domain/brewMethods';
+import type { BrewRecipe } from './domain/types';
 import { useAppData } from './app/useAppData';
 import { useAuthSession } from './app/useAuthSession';
 import { useCommunityCatalog } from './app/useCommunityCatalog';
@@ -12,6 +13,8 @@ import { AdminReviewView } from './features/community/AdminReviewView';
 import { CommunityCatalogView } from './features/community/CommunityCatalogView';
 import { RecipesView } from './features/recipes/RecipesView';
 import { toSharedBrewMethods, toSharedCoffeeBeans, toSharedGrinders } from './storage/communityCatalogRepository';
+import { submitCommunityCatalogItem } from './storage/communityCatalogRepository';
+import { toSharedRecipes } from './domain/communityCatalog';
 import { createLocalRepositories } from './storage/indexedDbRepository';
 import { supabase, isCloudConfigured, isRecoveryRedirect, initialRecoveryError } from './storage/supabaseClient';
 import { AccountPanel } from './features/account/AccountPanel';
@@ -47,6 +50,7 @@ export function App() {
   }, [communityEntries]);
   const sharedGrinders = useMemo(() => toSharedGrinders(communityEntries), [communityEntries]);
   const sharedBeans = useMemo(() => toSharedCoffeeBeans(communityEntries), [communityEntries]);
+  const sharedRecipes = useMemo(() => toSharedRecipes(communityEntries), [communityEntries]);
 
   const data = useAppData({ authUser, isAuthReady, repos });
   const {
@@ -103,6 +107,13 @@ export function App() {
     void refreshAll().catch(() => {});
   };
 
+  const handleSubmitRecipeToCommunity = async (recipe: BrewRecipe) => {
+    if (!supabase || !authUser) {
+      throw new Error('Sign in to submit recipes to the community.');
+    }
+    await submitCommunityCatalogItem(supabase, 'recipe', recipe as unknown as Record<string, unknown>);
+  };
+
 
   return (
     <>
@@ -139,7 +150,7 @@ export function App() {
         </div>
       ) : activeTab === 'home' ? null : activeTab === 'brew' ? (
         <BrewTimerView
-          recipes={recipes}
+          recipes={[...recipes, ...sharedRecipes]}
           coffees={coffees}
           grinders={grinders}
           sharedGrinders={sharedGrinders}
@@ -175,7 +186,14 @@ export function App() {
           onDeleteGrinder={handleDeleteGrinder}
         />
       ) : activeTab === 'recipes' ? (
-        <RecipesView recipes={recipes} brewMethods={brewMethods} onSaveRecipe={handleSaveRecipe} />
+        <RecipesView
+          recipes={recipes}
+          brewMethods={brewMethods}
+          onSaveRecipe={handleSaveRecipe}
+          communityRecipes={sharedRecipes}
+          canSubmitToCommunity={isCloudConfigured && !!authUser}
+          onSubmitToCommunity={handleSubmitRecipeToCommunity}
+        />
       ) : activeTab === 'account' ? (
         <div>
           <AccountPanel

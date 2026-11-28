@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Pencil, Plus, Save, X } from 'lucide-react';
+import { Pencil, Plus, Save, Send, X } from 'lucide-react';
 import type { BrewMethodId, BrewRecipe, BrewStep } from '../../domain/types';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import type { SharedBrewMethod } from '../../domain/communityCatalog';
@@ -8,6 +8,9 @@ interface RecipesViewProps {
   recipes: BrewRecipe[];
   brewMethods?: SharedBrewMethod[];
   onSaveRecipe: (recipe: BrewRecipe) => Promise<void>;
+  communityRecipes?: BrewRecipe[];
+  canSubmitToCommunity?: boolean;
+  onSubmitToCommunity?: (recipe: BrewRecipe) => Promise<void>;
 }
 
 interface RecipeStepForm {
@@ -41,7 +44,14 @@ function toStepForm(step: BrewStep): RecipeStepForm {
   };
 }
 
-export function RecipesView({ recipes, brewMethods = DEFAULT_BREW_METHODS, onSaveRecipe }: RecipesViewProps) {
+export function RecipesView({
+  recipes,
+  brewMethods = DEFAULT_BREW_METHODS,
+  onSaveRecipe,
+  communityRecipes = [],
+  canSubmitToCommunity = false,
+  onSubmitToCommunity,
+}: RecipesViewProps) {
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [author, setAuthor] = useState('');
@@ -52,6 +62,10 @@ export function RecipesView({ recipes, brewMethods = DEFAULT_BREW_METHODS, onSav
   const [steps, setSteps] = useState<RecipeStepForm[]>(() => [createStep()]);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [submittingRecipeId, setSubmittingRecipeId] = useState<string | null>(null);
+  const [copyingRecipeId, setCopyingRecipeId] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const resetForm = () => {
     setEditingRecipeId(null);
@@ -162,9 +176,45 @@ export function RecipesView({ recipes, brewMethods = DEFAULT_BREW_METHODS, onSav
   const builtInRecipes = recipes.filter((recipe) => recipe.isBuiltIn);
   const customRecipes = recipes.filter((recipe) => !recipe.isBuiltIn);
 
+  const handleSubmitToCommunity = async (recipe: BrewRecipe) => {
+    if (!onSubmitToCommunity) return;
+    setSubmittingRecipeId(recipe.id);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await onSubmitToCommunity(recipe);
+      setActionMessage(`${recipe.name} submitted for community review.`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not submit recipe.');
+    } finally {
+      setSubmittingRecipeId(null);
+    }
+  };
+
+  const handleCopyCommunityRecipe = async (recipe: BrewRecipe) => {
+    setCopyingRecipeId(recipe.id);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await onSaveRecipe({
+        ...recipe,
+        id: crypto.randomUUID(),
+        isBuiltIn: false,
+        updatedAt: undefined,
+      });
+      setActionMessage(`${recipe.name} copied to your recipes.`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not copy recipe.');
+    } finally {
+      setCopyingRecipeId(null);
+    }
+  };
+
   return (
     <div>
       <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Recipes</h1>
+      {actionMessage && <p role="status" style={{ color: 'var(--accent)' }}>{actionMessage}</p>}
+      {actionError && <p role="alert" style={{ color: 'var(--primary)' }}>{actionError}</p>}
 
       <form className="card" onSubmit={(event) => void handleSubmit(event)}>
         <div style={{ fontWeight: 700, marginBottom: '0.75rem' }}>
@@ -266,8 +316,47 @@ export function RecipesView({ recipes, brewMethods = DEFAULT_BREW_METHODS, onSav
                 {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
             </div>
-            <button type="button" className="btn-secondary" onClick={() => handleEdit(recipe)} aria-label={`Edit ${recipe.name}`}>
-              <Pencil size={16} />
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn-secondary" onClick={() => handleEdit(recipe)} aria-label={`Edit ${recipe.name}`}>
+                <Pencil size={16} />
+              </button>
+              {canSubmitToCommunity && onSubmitToCommunity && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={submittingRecipeId === recipe.id}
+                  onClick={() => void handleSubmitToCommunity(recipe)}
+                  aria-label={`Submit ${recipe.name} to community`}
+                >
+                  <Send size={16} />
+                  <span>{submittingRecipeId === recipe.id ? 'Submitting…' : 'Submit to Community'}</span>
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community Recipes ({communityRecipes.length})</h2>
+        {communityRecipes.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No community recipes yet.</p>
+        ) : communityRecipes.map((recipe) => (
+          <article className="recipe-list-item" key={recipe.id}>
+            <div>
+              <strong>{recipe.name}</strong>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={copyingRecipeId === recipe.id}
+              onClick={() => void handleCopyCommunityRecipe(recipe)}
+              aria-label={`Copy ${recipe.name} to my recipes`}
+            >
+              <span>{copyingRecipeId === recipe.id ? 'Copying…' : 'Copy to my recipes'}</span>
             </button>
           </article>
         ))}
