@@ -89,9 +89,12 @@ Deploy to GitHub Pages runs automatically after a merge to `main`. The agent nev
 
 ## Current work in progress
 
-Password auth (T1–T13) is implemented and committed (`ac883a5` etc.). Remaining manual work:
-Supabase dashboard configuration (min password length 8, email templates, redirect URLs) and
-the manual test matrix scenarios that require a real email inbox. See `PASSWORD_AUTH_TASKS.md`.
+Password auth (T1–T13) is implemented and committed. Backlog N1–N9 done (CI, deploy gates, PR
+template, AGENTS.md flows, App split, account/sync panels moved, auth redirect helper). Remaining:
+- N3 — branch protection (done in GitHub Settings, ruleset "Protect main").
+- N5 — separate Supabase test project (manual, user-created `coffee-journal-test`).
+- N10 — opportunistic cleanup (inline styles, component tests, indexedDbRepository split).
+- Manual test matrix T8/T9 scenarios requiring a real email inbox. See `PASSWORD_AUTH_TASKS.md`.
 
 ## How it connects (read this before changing a flow)
 
