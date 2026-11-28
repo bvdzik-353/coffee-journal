@@ -1,7 +1,12 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { LogIn, LogOut } from 'lucide-react';
-import { mapAuthError, validateNewPassword } from '../domain/password';
+import {
+  isExistingAccount,
+  mapAuthError,
+  parseRetryAfterSeconds,
+  validateNewPassword,
+} from '../domain/password';
 import { isCloudConfigured, supabase } from '../storage/supabaseClient';
 
 interface AccountPanelProps {
@@ -79,6 +84,21 @@ export function AccountPanel({
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((seconds) => (seconds <= 1 ? 0 : seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  const startResendCooldown = (error?: unknown) => {
+    const retryAfter =
+      error instanceof Error ? parseRetryAfterSeconds(error.message) : null;
+    setResendCooldown(retryAfter ?? 60);
+  };
 
   const showFailure = (error: unknown, fallback: string) => {
     setIsError(true);
@@ -92,6 +112,7 @@ export function AccountPanel({
     setCode('');
     setMessage('');
     setIsError(false);
+    setResendCooldown(0);
     onClearRecoveryError();
   };
 
@@ -189,17 +210,23 @@ export function AccountPanel({
         options: { emailRedirectTo: authRedirectUrl() },
       });
       if (error) throw error;
+      if (isExistingAccount(data.user)) {
+        setIsError(true);
+        setMessage('An account with this email already exists. Sign in instead.');
+        return;
+      }
       setPassword('');
       setConfirmation('');
       if (data.session) {
         setMessage('Account created. You are signed in.');
         if (isPasswordRecovery) {
-        onRecoveryComplete();
-        onClearRecoveryError();
-      }
+          onRecoveryComplete();
+          onClearRecoveryError();
+        }
       } else {
         changeMode('signup-verify');
         setMessage('Check your email for the confirmation code.');
+        startResendCooldown();
       }
     } catch (error) {
       showFailure(error, 'Could not create the account.');
@@ -240,8 +267,10 @@ export function AccountPanel({
       const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
       if (error) throw error;
       setMessage('A new confirmation code was sent.');
+      startResendCooldown();
     } catch (error) {
       showFailure(error, 'Could not resend the confirmation code.');
+      startResendCooldown(error);
     } finally {
       setIsBusy(false);
     }
@@ -603,10 +632,10 @@ export function AccountPanel({
             <button
               type="button"
               className="btn-secondary"
-              disabled={isBusy}
+              disabled={isBusy || resendCooldown > 0}
               onClick={() => void handleResendSignUpCode()}
             >
-              Resend code
+              {resendCooldown > 0 ? `Resend code (${resendCooldown}s)` : 'Resend code'}
             </button>
             <button
               type="button"

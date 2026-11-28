@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { DEFAULT_BREW_METHODS } from './domain/brewMethods';
 import { hasLoadFailedForUser } from './domain/loadState';
@@ -19,7 +19,9 @@ import { CloudSyncPanel } from './ui/CloudSyncPanel';
 import { Layout, type AppTab } from './ui/Layout';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>(isRecoveryRedirect ? 'account' : 'home');
+  const [activeTab, setActiveTab] = useState<AppTab>(
+    isRecoveryRedirect || initialRecoveryError ? 'account' : 'home'
+  );
   const [authUser, setAuthUser] = useState<User | null>(null);
   const currentUserId = authUser?.id ?? null;
   const [isAuthReady, setIsAuthReady] = useState(!isCloudConfigured);
@@ -152,6 +154,36 @@ export function App() {
     setAppError('');
   }, [authUser?.id, loadAll]);
 
+  const refreshAllRef = useRef(refreshAll);
+  useEffect(() => {
+    refreshAllRef.current = refreshAll;
+  }, [refreshAll]);
+
+  // Keep an in-app tab history so the browser/PWA back button returns to the
+  // previous tab instead of closing the app.
+  useEffect(() => {
+    window.history.replaceState({ tab: activeTab }, '');
+    window.history.pushState({ tab: activeTab }, '');
+
+    const handlePopState = (event: PopStateEvent) => {
+      const tab = (event.state as { tab?: AppTab } | null)?.tab;
+      setActiveTab(tab ?? 'home');
+      void refreshAllRef.current().catch(() => {});
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+    // The initial tab is captured on purpose; later changes push their own entries.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const selectTab = (tab: AppTab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    window.history.pushState({ tab }, '');
+    void refreshAll().catch(() => {});
+  };
+
   useEffect(() => {
     if (!isAuthReady) return;
     let cancelled = false;
@@ -243,7 +275,7 @@ export function App() {
   return (
     <Layout
       activeTab={activeTab}
-      onSelectTab={setActiveTab}
+      onSelectTab={selectTab}
       cloudConfigured={isCloudConfigured}
       isAdmin={isAdmin}
     >

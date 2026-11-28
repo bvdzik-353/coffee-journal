@@ -35,3 +35,20 @@ export function mapAuthError(message: string): string {
   const known = AUTH_ERROR_MAPPINGS.find(({ match }) => normalized.includes(match));
   return known ? known.message : message;
 }
+
+// Supabase returns an obfuscated user with an empty identities array when signing up
+// with an email that already exists (instead of an error, to avoid enumeration).
+export function isExistingAccount(
+  user: { identities?: unknown[] | null } | null | undefined
+): boolean {
+  return Array.isArray(user?.identities) && user.identities.length === 0;
+}
+
+// Supabase rate-limit errors include the remaining wait, e.g.
+// "For security purposes, you can only request this after 34 seconds."
+export function parseRetryAfterSeconds(message: string): number | null {
+  const match = /(\d+)\s*seconds?/i.exec(message);
+  if (!match) return null;
+  const seconds = Number.parseInt(match[1], 10);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}

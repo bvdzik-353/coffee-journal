@@ -26,10 +26,10 @@ o postępie, gdy sesja zostanie przerwana.
   szablony `{{ .Token }}` / `{{ .ConfirmationURL }}`, redirect URLs produkcja + localhost;
   patrz README sekcja „Configure cloud accounts and catalogs”)
 - [x] T9 — weryfikacja końcowa (patrz „Weryfikacja T9” poniżej)
-- [ ] T10 — odliczanie cooldown przy ponownym wysłaniu kodu
-- [ ] T11 — komunikat o istniejącym koncie przy rejestracji
-- [ ] T12 — auto-otwarcie zakładki Account dla linku recovery
-- [ ] T13 — nawigacja wstecz w aplikacji (PWA/przeglądarka)
+- [x] T10 — odliczanie cooldown przy ponownym wysłaniu kodu (zaimplementowane)
+- [x] T11 — komunikat o istniejącym koncie przy rejestracji (zaimplementowane)
+- [x] T12 — auto-otwarcie zakładki Account dla linku recovery (zweryfikowane lokalnie)
+- [x] T13 — nawigacja wstecz w aplikacji (zweryfikowane lokalnie)
 - [ ] Backlog porządkowy N1–N10 — patrz [Backlog porządkowy](#backlog-porządkowy-następny-raz).
       To osobna praca po zamknięciu T8/T9; **nie zaczynaj bez zgody użytkownika**.
 
@@ -721,3 +721,22 @@ Format wpisu (dopisuj na dole po każdym zadaniu, także przy przerwaniu):
   użytkownika — zacząć od N1–N2 (CI + testy w deployu), następnie N6 (dokumentacja).
 - Otwarte pytania: czy użytkownik chce PR-owy tryb pracy i ochronę `main` (N3/N4),
   czy na razie wystarczy CI + testy w deployu.
+
+### 2026-11-28 09:58 — agent
+- Zrobione: T10–T13 zaimplementowane.
+  - T10: cooldown 60 s na „Resend code” z odliczaniem, odczyt czasu z błędu Supabase
+    (`parseRetryAfterSeconds`), reset przy zmianie trybu, cleanup timera.
+  - T11: wykrywanie istniejącego konta przez `data.user.identities.length === 0`
+    (`isExistingAccount`); komunikat zamiast fałszywego kroku weryfikacji.
+  - T12: `activeTab` startuje na `account`, gdy jest `initialRecoveryError`; wygasły link
+    od razu pokazuje komunikat (zweryfikowane lokalnie).
+  - T13: History API (`pushState`/`popstate`) — Wstecz wraca do poprzedniej zakładki
+    zamiast zamykać aplikację; dodatkowo odświeża dane przy nawigacji
+    (zweryfikowane lokalnie: Account → Wstecz → Home, Wstecz na Home nie wychodzi).
+- Zmienione pliki: `src/App.tsx`, `src/ui/AccountPanel.tsx`, `src/domain/password.ts`,
+  `src/domain/password.test.ts`, `PASSWORD_AUTH_TASKS.md`.
+- Testy: `npm test` — 8 plików / 36 testów OK; `npm run lint` — bez błędów;
+  `npm run build` — `tsc -b` + Vite OK.
+- Następny krok: deploy i ręczna weryfikacja T10/T11 na produkcyjnym Supabase
+  (cooldown widoczny, rejestracja na istniejący e-mail pokazuje komunikat).
+- Otwarte pytania: brak.
