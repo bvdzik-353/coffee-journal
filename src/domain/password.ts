@@ -52,3 +52,7 @@ export function parseRetryAfterSeconds(message: string): number | null {
   const seconds = Number.parseInt(match[1], 10);
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
+
+export function isRateLimitError(message: string): boolean {
+  return /rate limit|security purposes/i.test(message);
+}

@@ -183,6 +183,9 @@ Plik: `src/ui/AccountPanel.tsx` (+ ewentualnie `src/domain/password.ts` dla sta�
 - Spróbuj odczytać czas z błędu Supabase („…after X seconds”) i użyć go zamiast stałych 60 s,
   jeśli dostępny; fallback 60 s.
 - Cleanup `clearInterval` w `useEffect` cleanup / unmount.
+- To samo dla „Send reset link” w trybie „Forgot password?”: po sukcesie start 60 s,
+  a przy rate limicie odliczanie od czasu z błędu Supabase (np. „…after 23 seconds.”)
+  wyświetlane w małym tekście na dole karty; przycisk nieaktywny do zera.
 
 Kryterium: użytkownik widzi pozostały czas; przycisk nieaktywny do końca cooldownu;
 brak wycieków timerów.
@@ -739,4 +742,16 @@ Format wpisu (dopisuj na dole po każdym zadaniu, także przy przerwaniu):
   `npm run build` — `tsc -b` + Vite OK.
 - Następny krok: deploy i ręczna weryfikacja T10/T11 na produkcyjnym Supabase
   (cooldown widoczny, rejestracja na istniejący e-mail pokazuje komunikat).
+- Otwarte pytania: brak.
+
+### 2026-11-28 10:10 — agent
+- Zrobione: cooldown objął też reset hasła. W trybie „Forgot password?” po sukcesie
+  startuje 60 s, a przy rate limicie odliczanie od czasu z błędu Supabase
+  („…after 23 seconds.”) jest pokazywane w małym tekście na dole karty; przycisk
+  „Send reset link” jest nieaktywny do zera. Dodano `isRateLimitError` + testy.
+- Zmienione pliki: `src/ui/AccountPanel.tsx`, `src/domain/password.ts`,
+  `src/domain/password.test.ts`, `PASSWORD_AUTH_TASKS.md`.
+- Testy: `npm test` — 8 plików / 38 testów OK; `npm run lint` — bez błędów;
+  `npm run build` — `tsc -b` + Vite OK.
+- Następny krok: deploy i sprawdzenie odliczania na wdrożonej wersji.
 - Otwarte pytania: brak.

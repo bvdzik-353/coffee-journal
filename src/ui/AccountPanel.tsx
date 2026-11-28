@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { LogIn, LogOut } from 'lucide-react';
 import {
   isExistingAccount,
+  isRateLimitError,
   mapAuthError,
   parseRetryAfterSeconds,
   validateNewPassword,
@@ -85,6 +86,7 @@ export function AccountPanel({
   const [isError, setIsError] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [resetCooldown, setResetCooldown] = useState(0);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -94,10 +96,24 @@ export function AccountPanel({
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResetCooldown((seconds) => (seconds <= 1 ? 0 : seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetCooldown]);
+
   const startResendCooldown = (error?: unknown) => {
     const retryAfter =
       error instanceof Error ? parseRetryAfterSeconds(error.message) : null;
     setResendCooldown(retryAfter ?? 60);
+  };
+
+  const startResetCooldown = (error?: unknown) => {
+    const retryAfter =
+      error instanceof Error ? parseRetryAfterSeconds(error.message) : null;
+    setResetCooldown(retryAfter ?? 60);
   };
 
   const showFailure = (error: unknown, fallback: string) => {
@@ -113,6 +129,7 @@ export function AccountPanel({
     setMessage('');
     setIsError(false);
     setResendCooldown(0);
+    setResetCooldown(0);
     onClearRecoveryError();
   };
 
@@ -289,13 +306,23 @@ export function AccountPanel({
       });
       if (error) throw error;
       setMessage('If an account exists for that email, a password reset link is on its way.');
+      startResetCooldown();
     } catch (error) {
-      setIsError(true);
-      setMessage(
-        error instanceof Error
-          ? mapAuthError(error.message)
-          : 'Could not send the reset email right now. Try again later.'
-      );
+      const retryAfter =
+        error instanceof Error ? parseRetryAfterSeconds(error.message) : null;
+      const isRateLimit = error instanceof Error && isRateLimitError(error.message);
+      if (retryAfter || isRateLimit) {
+        setIsError(false);
+        setMessage('');
+        setResetCooldown(retryAfter ?? 60);
+      } else {
+        setIsError(true);
+        setMessage(
+          error instanceof Error
+            ? mapAuthError(error.message)
+            : 'Could not send the reset email right now. Try again later.'
+        );
+      }
     } finally {
       setIsBusy(false);
     }
@@ -664,7 +691,11 @@ export function AccountPanel({
             />
           </label>
           <div style={actionsStyle}>
-            <button type="submit" className="btn-primary" disabled={isBusy}>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={isBusy || resetCooldown > 0}
+            >
               {isBusy ? 'Sending…' : 'Send reset link'}
             </button>
             <button
@@ -678,12 +709,17 @@ export function AccountPanel({
           </div>
         </form>
       )}
-      {message && (
+      {(message || (mode === 'forgot' && resetCooldown > 0)) && (
         <p
           role={isError ? 'alert' : 'status'}
           style={{ marginBottom: 0, color: isError ? 'var(--primary)' : 'var(--accent)' }}
         >
           {message}
+          {mode === 'forgot' && resetCooldown > 0 && (
+            <span style={{ display: 'block', color: 'var(--text-muted)' }}>
+              You can request another reset link in {resetCooldown}s.
+            </span>
+          )}
         </p>
       )}
     </section>

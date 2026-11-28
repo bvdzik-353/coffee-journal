@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isExistingAccount,
+  isRateLimitError,
   mapAuthError,
   MIN_PASSWORD_LENGTH,
   parseRetryAfterSeconds,
@@ -85,5 +86,19 @@ describe('parseRetryAfterSeconds', () => {
   it('returns null when there is no wait to read', () => {
     expect(parseRetryAfterSeconds('Email rate limit exceeded')).toBeNull();
     expect(parseRetryAfterSeconds('')).toBeNull();
+  });
+});
+
+describe('isRateLimitError', () => {
+  it('detects the Supabase rate-limit messages', () => {
+    expect(isRateLimitError('Email rate limit exceeded')).toBe(true);
+    expect(
+      isRateLimitError('For security purposes, you can only request this after 23 seconds.')
+    ).toBe(true);
+  });
+
+  it('ignores other errors', () => {
+    expect(isRateLimitError('Invalid login credentials')).toBe(false);
+    expect(isRateLimitError('')).toBe(false);
   });
 });
