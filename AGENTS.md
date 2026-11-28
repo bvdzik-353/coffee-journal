@@ -20,6 +20,7 @@ npx vitest run src/domain/timer.test.ts -t "name"  # single test
 
 - Operate only inside `C:\dev`. Do not read, create, modify, or delete files outside that folder, and do not create worktrees or temp files elsewhere. Ask first if a task seems to require it.
 - Never commit, push, force-push, or open a PR without explicit user approval. When asking, state what changed, which files, the approach taken, and the verification results (`npm test`, `npm run lint`, `npm run build`).
+- Even after approval, **do not execute** `git commit` / `git push` / `gh pr create` yourself. Instead, give the user the exact terminal path (working directory) and the exact commands to run, so they perform the push/PR creation themselves. Example format: "Run in `C:\dev\coffee-journal`:\n```powershell\ngit switch main\ngit pull\ngit switch -c feat/...\n...\n```"
 
 ## Toolchain quirks
 
