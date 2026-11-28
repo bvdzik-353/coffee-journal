@@ -273,3 +273,23 @@ select {
   background: var(--surface-muted);
   color: var(--text-muted);
 }
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.skeleton {
+  background: var(--surface-muted);
+  border-radius: 0.5rem;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-line {
+  height: 0.9rem;
+  margin: 0.4rem 0;
+}
+
+.skeleton-card {
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
