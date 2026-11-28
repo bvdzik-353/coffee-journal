@@ -56,6 +56,20 @@ Account & Sync offers password sign-in and sign-up, an emailed-code alternative,
 
 The SQL policies allow public reads of approved catalog entries, restrict personal records to their owner, and restrict moderation to the administrator list. User submissions and edits remain private until approved. The Supabase project is hosted by Supabase; it does not consume Azure for Students credits. Self-hosting on Azure is possible but requires maintaining the server, database, SMTP, updates, backups, and monitoring.
 
+## Local cloud testing (optional)
+
+To exercise the cloud/account features on `localhost` without touching the production Supabase
+project, create a free separate Supabase project and add a gitignored `.env.local`:
+
+```env
+VITE_SUPABASE_URL=https://<your-test-project>.supabase.co
+VITE_SUPABASE_ANON_KEY=<publishable/anon key>
+```
+
+Apply `supabase/migrations/202611270001_initial_cloud.sql` to the test project, configure Auth
+(minimum password length 8, email templates, redirect URLs for `http://localhost:5173/coffee-journal/`),
+then run `npm run dev`. Remove or rename `.env.local` to go back to local-only mode.
+
 ## Deployment
 
 Pushing to `main` runs the GitHub Actions workflow that builds and deploys the site to GitHub Pages.
