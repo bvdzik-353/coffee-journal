@@ -42,6 +42,14 @@ export interface SharedCoffeeBean {
   roaster?: string;
 }
 
+export interface CommunityCoffeeRating {
+  id: string;
+  user_id: string;
+  rating: number;
+  note: string | null;
+  created_at: string;
+}
+
 export function getCatalogEntryLabel(entry: CommunityCatalogEntry): string {
   if (entry.kind === 'grinder') {
     return [entry.payload.brand, entry.payload.model].filter((value) => typeof value === 'string').join(' ') || 'Unnamed grinder';

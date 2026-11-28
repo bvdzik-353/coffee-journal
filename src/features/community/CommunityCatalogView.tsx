@@ -11,7 +11,9 @@ import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import {
   getCommunityCatalog,
   getMyCatalogSubmissions,
+  getCommunityCoffeeAverage,
   submitCommunityCatalogItem,
+  submitCommunityCoffeeRating,
 } from '../../storage/communityCatalogRepository';
 import { supabase } from '../../storage/supabaseClient';
 
@@ -73,17 +75,27 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
+  const [coffeeAverages, setCoffeeAverages] = useState<Record<string, number>>({});
+  const [ratingDrafts, setRatingDrafts] = useState<Record<string, { rating: string; note: string }>>({});
 
   const refresh = useCallback(async () => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     try {
       const [catalog, mySubmissions] = await Promise.all([
-        getCommunityCatalog(supabase),
-        user ? getMyCatalogSubmissions(supabase) : Promise.resolve([]),
+        getCommunityCatalog(client),
+        user ? getMyCatalogSubmissions(client) : Promise.resolve([]),
       ]);
       setEntries(catalog);
       setSubmissions(mySubmissions);
       setErrorMessage('');
+      const averages: Record<string, number> = {};
+      await Promise.all(
+        catalog.filter((entry) => entry.kind === 'coffee_bean').map(async (entry) => {
+          averages[entry.id] = (await getCommunityCoffeeAverage(client, entry.id)) ?? 0;
+        })
+      );
+      setCoffeeAverages(averages);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not load the community catalog.');
     } finally {
@@ -140,6 +152,29 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
     setTargetEntryId(entry.id);
     setStatusMessage('');
     setErrorMessage('');
+  };
+
+  const handleRateCoffee = async (entry: CommunityCatalogEntry) => {
+    if (!supabase) return;
+    const draft = ratingDrafts[entry.id];
+    const rating = Number(draft?.rating);
+    if (!draft || !Number.isFinite(rating) || rating < 1 || rating > 5) {
+      setErrorMessage('Choose a rating between 1 and 5.');
+      return;
+    }
+    setIsSaving(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await submitCommunityCoffeeRating(supabase, entry.id, rating, draft.note.trim() || undefined);
+      setStatusMessage('Your rating was submitted.');
+      setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: '', note: '' } }));
+      await refresh();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not submit the rating.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   if (!supabase) {
@@ -320,6 +355,35 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
                 })()}
               </div>
             ) : null}
+            {entry.kind === 'coffee_bean' && coffeeAverages[entry.id] ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: '0.35rem' }}>
+                Average rating: {coffeeAverages[entry.id]}/5
+              </div>
+            ) : null}
+            {user && entry.kind === 'coffee_bean' && (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.35rem' }}>
+                <input
+                  className="input-field"
+                  type="number"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={ratingDrafts[entry.id]?.rating ?? ''}
+                  onChange={(event) => setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: event.target.value, note: current[entry.id]?.note ?? '' } }))}
+                  aria-label={`Rating for ${getCatalogEntryLabel(entry)}`}
+                />
+                <input
+                  className="input-field"
+                  value={ratingDrafts[entry.id]?.note ?? ''}
+                  onChange={(event) => setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: current[entry.id]?.rating ?? '', note: event.target.value } }))}
+                  placeholder="Note (optional)"
+                  aria-label={`Rating note for ${getCatalogEntryLabel(entry)}`}
+                />
+                <button type="button" className="btn-secondary" disabled={isSaving} onClick={() => void handleRateCoffee(entry)}>
+                  Submit rating
+                </button>
+              </div>
+            )}
           </article>
         ))}
       </section>

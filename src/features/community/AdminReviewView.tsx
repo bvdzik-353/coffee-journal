@@ -6,7 +6,9 @@ import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import type { BrewMethodId } from '../../domain/types';
 import {
   adminDeleteCommunityEntry,
+  adminUpdateCommunityBean,
   adminUpdateCommunityEntry,
+  adminUpdateCommunityMethod,
   getCommunityCatalog,
   getPendingCatalogSubmissions,
   reviewCommunityCatalogSubmission,
@@ -44,6 +46,7 @@ export function AdminReviewView() {
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editKind, setEditKind] = useState<'recipe' | 'brew_method' | 'coffee_bean' | null>(null);
   const [editName, setEditName] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editMethod, setEditMethod] = useState<BrewMethodId>('v60');
@@ -51,6 +54,15 @@ export function AdminReviewView() {
   const [editWaterGrams, setEditWaterGrams] = useState('250');
   const [editWaterTempC, setEditWaterTempC] = useState('');
   const [editSteps, setEditSteps] = useState<AdminRecipeStepForm[]>([]);
+  const [editMethodName, setEditMethodName] = useState('');
+  const [editMethodKey, setEditMethodKey] = useState('');
+  const [editMethodDescription, setEditMethodDescription] = useState('');
+  const [editBeanName, setEditBeanName] = useState('');
+  const [editBeanRoaster, setEditBeanRoaster] = useState('');
+  const [editBeanCountry, setEditBeanCountry] = useState('');
+  const [editBeanVariety, setEditBeanVariety] = useState('');
+  const [editBeanProcess, setEditBeanProcess] = useState('');
+  const [editBeanSourceUrl, setEditBeanSourceUrl] = useState('');
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -98,8 +110,28 @@ export function AdminReviewView() {
 
   const startEdit = (entry: CommunityCatalogEntry) => {
     const payload = entry.payload as Record<string, unknown>;
-    const rawSteps = Array.isArray(payload.steps) ? payload.steps : [];
+    if (entry.kind === 'brew_method') {
+      setEditingEntryId(entry.id);
+      setEditKind('brew_method');
+      setEditMethodName(typeof payload.name === 'string' ? payload.name : '');
+      setEditMethodKey(typeof payload.method_key === 'string' ? payload.method_key : '');
+      setEditMethodDescription(typeof payload.description === 'string' ? payload.description : '');
+      return;
+    }
+    if (entry.kind === 'coffee_bean') {
+      setEditingEntryId(entry.id);
+      setEditKind('coffee_bean');
+      setEditBeanName(typeof payload.name === 'string' ? payload.name : '');
+      setEditBeanRoaster(typeof payload.roaster === 'string' ? payload.roaster : '');
+      setEditBeanCountry(typeof payload.country === 'string' ? payload.country : '');
+      setEditBeanVariety(typeof payload.variety === 'string' ? payload.variety : '');
+      setEditBeanProcess(typeof payload.process === 'string' ? payload.process : '');
+      setEditBeanSourceUrl(typeof payload.source_url === 'string' ? payload.source_url : '');
+      return;
+    }
     setEditingEntryId(entry.id);
+    setEditKind('recipe');
+    const rawSteps = Array.isArray(payload.steps) ? payload.steps : [];
     setEditName(typeof payload.name === 'string' ? payload.name : '');
     setEditAuthor(typeof payload.author === 'string' ? payload.author : '');
     setEditMethod(typeof payload.method === 'string' ? payload.method : 'other');
@@ -192,6 +224,7 @@ export function AdminReviewView() {
       await adminUpdateCommunityEntry(supabase, editingEntryId, payload);
       setStatusMessage('Community entry updated.');
       setEditingEntryId(null);
+      setEditKind(null);
       await refresh();
       window.dispatchEvent(new Event('coffee-journal-community-updated'));
     } catch (error) {
@@ -201,10 +234,72 @@ export function AdminReviewView() {
     }
   };
 
+  const handleSaveEditedMethod = async () => {
+    if (!supabase || !editingEntryId) return;
+    const name = editMethodName.trim();
+    const methodKey = editMethodKey.trim();
+    if (!name || !methodKey) {
+      setErrorMessage('A brew method needs both a name and a method key.');
+      return;
+    }
+
+    setIsSavingEntry(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await adminUpdateCommunityMethod(supabase, editingEntryId, {
+        name,
+        method_key: methodKey,
+        description: editMethodDescription.trim() || undefined,
+      });
+      setStatusMessage('Community brew method updated.');
+      setEditingEntryId(null);
+      setEditKind(null);
+      await refresh();
+      window.dispatchEvent(new Event('coffee-journal-community-updated'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not update the community brew method.');
+    } finally {
+      setIsSavingEntry(false);
+    }
+  };
+
+  const handleSaveEditedBean = async () => {
+    if (!supabase || !editingEntryId) return;
+    const name = editBeanName.trim();
+    if (!name) {
+      setErrorMessage('A coffee entry needs a name.');
+      return;
+    }
+
+    setIsSavingEntry(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await adminUpdateCommunityBean(supabase, editingEntryId, {
+        name,
+        roaster: editBeanRoaster.trim() || undefined,
+        country: editBeanCountry.trim() || undefined,
+        variety: editBeanVariety.trim() || undefined,
+        process: editBeanProcess.trim() || undefined,
+        source_url: editBeanSourceUrl.trim() || undefined,
+      });
+      setStatusMessage('Community coffee entry updated.');
+      setEditingEntryId(null);
+      setEditKind(null);
+      await refresh();
+      window.dispatchEvent(new Event('coffee-journal-community-updated'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not update the community coffee entry.');
+    } finally {
+      setIsSavingEntry(false);
+    }
+  };
+
   const handleDeleteEntry = async (entry: CommunityCatalogEntry) => {
     if (!supabase) return;
     const label = getCatalogEntryLabel(entry);
-    if (!window.confirm(`Delete the community recipe "${label}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete the community entry "${label}"? This cannot be undone.`)) return;
 
     setBusyEntryId(entry.id);
     setErrorMessage('');
@@ -220,8 +315,6 @@ export function AdminReviewView() {
       setBusyEntryId('');
     }
   };
-
-  const publishedEntries = entries.filter((entry) => entry.kind === 'recipe');
 
   if (!supabase) return <div className="card">Cloud configuration is required for catalog review.</div>;
 
@@ -306,95 +399,165 @@ export function AdminReviewView() {
       ))}
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Published community recipes ({publishedEntries.length})</h2>
-        {publishedEntries.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>No community recipes have been published yet.</p>
-        ) : publishedEntries.map((entry) => (
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Published community entries ({entries.length})</h2>
+        {entries.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No community entries have been published yet.</p>
+        ) : entries.map((entry) => (
           <article className="recipe-list-item" key={entry.id}>
             <div>
               <strong>{getCatalogEntryLabel(entry)}</strong>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                {entry.kind.replace('_', ' ')} · {String(entry.payload.method ?? '—')} · {String(entry.payload.baseCoffeeGrams ?? '—')} g / {String(entry.payload.baseWaterGrams ?? '—')} g
+                {entry.kind.replace('_', ' ')}
+                {entry.kind === 'brew_method' && typeof entry.payload.method_key === 'string' ? ` · ${entry.payload.method_key}` : ''}
+                {entry.kind === 'coffee_bean' && typeof entry.payload.roaster === 'string' ? ` · ${entry.payload.roaster}` : ''}
               </div>
             </div>
-            {editingEntryId === entry.id ? (
-              <div style={{ marginTop: '0.75rem' }}>
-                <div className="recipe-form-grid">
-                  <label>
-                    Name *
-                    <input className="input-field" value={editName} onChange={(event) => setEditName(event.target.value)} />
-                  </label>
-                  <label>
-                    Author
-                    <input className="input-field" value={editAuthor} onChange={(event) => setEditAuthor(event.target.value)} />
-                  </label>
-                  <label>
-                    Method
-                    <select className="input-field" value={editMethod} onChange={(event) => setEditMethod(event.target.value as BrewMethodId)}>
-                      {DEFAULT_BREW_METHODS.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    Coffee [g] *
-                    <input className="input-field" type="number" min="0.1" step="0.1" value={editCoffeeGrams} onChange={(event) => setEditCoffeeGrams(event.target.value)} />
-                  </label>
-                  <label>
-                    Water [g] *
-                    <input className="input-field" type="number" min="0.1" step="0.1" value={editWaterGrams} onChange={(event) => setEditWaterGrams(event.target.value)} />
-                  </label>
-                  <label>
-                    Water Temperature [°C]
-                    <input className="input-field" type="number" min="0" max="100" step="0.5" value={editWaterTempC} onChange={(event) => setEditWaterTempC(event.target.value)} />
-                  </label>
-                </div>
+            {editingEntryId === entry.id && editKind === entry.kind ? (
+              entry.kind === 'recipe' ? (
+                <div style={{ marginTop: '0.75rem' }}>
+                  <div className="recipe-form-grid">
+                    <label>
+                      Name *
+                      <input className="input-field" value={editName} onChange={(event) => setEditName(event.target.value)} />
+                    </label>
+                    <label>
+                      Author
+                      <input className="input-field" value={editAuthor} onChange={(event) => setEditAuthor(event.target.value)} />
+                    </label>
+                    <label>
+                      Method
+                      <select className="input-field" value={editMethod} onChange={(event) => setEditMethod(event.target.value as BrewMethodId)}>
+                        {DEFAULT_BREW_METHODS.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      Coffee [g] *
+                      <input className="input-field" type="number" min="0.1" step="0.1" value={editCoffeeGrams} onChange={(event) => setEditCoffeeGrams(event.target.value)} />
+                    </label>
+                    <label>
+                      Water [g] *
+                      <input className="input-field" type="number" min="0.1" step="0.1" value={editWaterGrams} onChange={(event) => setEditWaterGrams(event.target.value)} />
+                    </label>
+                    <label>
+                      Water Temperature [°C]
+                      <input className="input-field" type="number" min="0" max="100" step="0.5" value={editWaterTempC} onChange={(event) => setEditWaterTempC(event.target.value)} />
+                    </label>
+                  </div>
 
-                <div style={{ fontWeight: 700, margin: '0.75rem 0 0.4rem' }}>Steps</div>
-                {editSteps.map((step, index) => (
-                  <fieldset className="recipe-step" key={step.id}>
-                    <legend>Step {index + 1}</legend>
-                    <div className="recipe-form-grid">
-                      <label>
-                        Name *
-                        <input className="input-field" required value={step.label} onChange={(event) => updateEditStep(step.id, { label: event.target.value })} />
-                      </label>
-                      <label>
-                        Duration [s] *
-                        <input className="input-field" type="number" min="0.1" step="0.1" required value={step.durationSec} onChange={(event) => updateEditStep(step.id, { durationSec: event.target.value })} />
-                      </label>
-                      <label>
-                        Pour Duration [s]
-                        <input className="input-field" type="number" min="0" step="0.1" value={step.pourDurationSec} onChange={(event) => updateEditStep(step.id, { pourDurationSec: event.target.value })} />
-                      </label>
-                      <label>
-                        Target Water [g] *
-                        <input className="input-field" type="number" min="0" step="0.1" required value={step.targetWaterGrams} onChange={(event) => updateEditStep(step.id, { targetWaterGrams: event.target.value })} />
-                      </label>
-                      <label>
-                        Tip
-                        <input className="input-field" value={step.tip} onChange={(event) => updateEditStep(step.id, { tip: event.target.value })} />
-                      </label>
-                    </div>
-                    <button type="button" className="btn-secondary" disabled={editSteps.length === 1} onClick={() => setEditSteps((current) => current.filter((item) => item.id !== step.id))}>
-                      Remove step
+                  <div style={{ fontWeight: 700, margin: '0.75rem 0 0.4rem' }}>Steps</div>
+                  {editSteps.map((step, index) => (
+                    <fieldset className="recipe-step" key={step.id}>
+                      <legend>Step {index + 1}</legend>
+                      <div className="recipe-form-grid">
+                        <label>
+                          Name *
+                          <input className="input-field" required value={step.label} onChange={(event) => updateEditStep(step.id, { label: event.target.value })} />
+                        </label>
+                        <label>
+                          Duration [s] *
+                          <input className="input-field" type="number" min="0.1" step="0.1" required value={step.durationSec} onChange={(event) => updateEditStep(step.id, { durationSec: event.target.value })} />
+                        </label>
+                        <label>
+                          Pour Duration [s]
+                          <input className="input-field" type="number" min="0" step="0.1" value={step.pourDurationSec} onChange={(event) => updateEditStep(step.id, { pourDurationSec: event.target.value })} />
+                        </label>
+                        <label>
+                          Target Water [g] *
+                          <input className="input-field" type="number" min="0" step="0.1" required value={step.targetWaterGrams} onChange={(event) => updateEditStep(step.id, { targetWaterGrams: event.target.value })} />
+                        </label>
+                        <label>
+                          Tip
+                          <input className="input-field" value={step.tip} onChange={(event) => updateEditStep(step.id, { tip: event.target.value })} />
+                        </label>
+                      </div>
+                      <button type="button" className="btn-secondary" disabled={editSteps.length === 1} onClick={() => setEditSteps((current) => current.filter((item) => item.id !== step.id))}>
+                        Remove step
+                      </button>
+                    </fieldset>
+                  ))}
+                  <button type="button" className="btn-secondary" onClick={() => setEditSteps((current) => [...current, createAdminStep(editWaterGrams || '250')])}>
+                    <Plus size={18} />
+                    <span>Add Step</span>
+                  </button>
+
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedEntry}>
+                      <Check size={16} />
+                      <span>Save Changes</span>
                     </button>
-                  </fieldset>
-                ))}
-                <button type="button" className="btn-secondary" onClick={() => setEditSteps((current) => [...current, createAdminStep(editWaterGrams || '250')])}>
-                  <Plus size={18} />
-                  <span>Add Step</span>
-                </button>
-
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                  <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedEntry}>
-                    <Check size={16} />
-                    <span>Save Changes</span>
-                  </button>
-                  <button type="button" className="btn-secondary" onClick={() => setEditingEntryId(null)}>
-                    <X size={16} />
-                    <span>Cancel</span>
-                  </button>
+                    <button type="button" className="btn-secondary" onClick={() => { setEditingEntryId(null); setEditKind(null); }}>
+                      <X size={16} />
+                      <span>Cancel</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : entry.kind === 'brew_method' ? (
+                <div style={{ marginTop: '0.75rem' }}>
+                  <div className="recipe-form-grid">
+                    <label>
+                      Name *
+                      <input className="input-field" value={editMethodName} onChange={(event) => setEditMethodName(event.target.value)} />
+                    </label>
+                    <label>
+                      Method key *
+                      <input className="input-field" value={editMethodKey} onChange={(event) => setEditMethodKey(event.target.value)} />
+                    </label>
+                    <label>
+                      Description
+                      <input className="input-field" value={editMethodDescription} onChange={(event) => setEditMethodDescription(event.target.value)} />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedMethod}>
+                      <Check size={16} />
+                      <span>Save Changes</span>
+                    </button>
+                    <button type="button" className="btn-secondary" onClick={() => { setEditingEntryId(null); setEditKind(null); }}>
+                      <X size={16} />
+                      <span>Cancel</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ marginTop: '0.75rem' }}>
+                  <div className="recipe-form-grid">
+                    <label>
+                      Name *
+                      <input className="input-field" value={editBeanName} onChange={(event) => setEditBeanName(event.target.value)} />
+                    </label>
+                    <label>
+                      Roaster
+                      <input className="input-field" value={editBeanRoaster} onChange={(event) => setEditBeanRoaster(event.target.value)} />
+                    </label>
+                    <label>
+                      Country
+                      <input className="input-field" value={editBeanCountry} onChange={(event) => setEditBeanCountry(event.target.value)} />
+                    </label>
+                    <label>
+                      Variety
+                      <input className="input-field" value={editBeanVariety} onChange={(event) => setEditBeanVariety(event.target.value)} />
+                    </label>
+                    <label>
+                      Process
+                      <input className="input-field" value={editBeanProcess} onChange={(event) => setEditBeanProcess(event.target.value)} />
+                    </label>
+                    <label>
+                      Source URL
+                      <input className="input-field" value={editBeanSourceUrl} onChange={(event) => setEditBeanSourceUrl(event.target.value)} />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedBean}>
+                      <Check size={16} />
+                      <span>Save Changes</span>
+                    </button>
+                    <button type="button" className="btn-secondary" onClick={() => { setEditingEntryId(null); setEditKind(null); }}>
+                      <X size={16} />
+                      <span>Cancel</span>
+                    </button>
+                  </div>
+                </div>
+              )
             ) : (
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 <button type="button" className="btn-secondary" disabled={busyEntryId === entry.id} onClick={() => startEdit(entry)}>

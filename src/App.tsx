@@ -42,6 +42,7 @@ export function App() {
   const catalog = useCommunityCatalog(supabase);
   const communityEntries = catalog.entries;
   const communityError = catalog.error;
+  const sharedCoffeeAverages = catalog.coffeeAverages;
 
   const brewMethods = useMemo(() => {
     const methods = new Map(DEFAULT_BREW_METHODS.map((method) => [method.id, method]));
@@ -155,6 +156,7 @@ export function App() {
           grinders={grinders}
           sharedGrinders={sharedGrinders}
           sharedBeans={sharedBeans}
+          sharedCoffeeAverages={sharedCoffeeAverages}
           onSaveBrew={handleSaveBrew}
         />
       ) : activeTab === 'journal' ? (
