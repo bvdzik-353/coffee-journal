@@ -15,7 +15,7 @@ import { DEFAULT_RECIPES } from '../../domain/defaultRecipes';
 import { getGrinderDisplayName, GRINDER_PRESETS, parseGrindSetting } from '../../domain/grinders';
 import { elapsedSecondsSince } from '../../domain/timer';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
-import type { SharedCoffeeBean, SharedGrinder } from '../../domain/communityCatalog';
+import type { SharedGrinder } from '../../domain/communityCatalog';
 import { BrewStepsPanel } from './BrewStepsPanel';
 
 interface BrewTimerViewProps {
@@ -23,8 +23,6 @@ interface BrewTimerViewProps {
   coffees: CoffeeBean[];
   grinders: Grinder[];
   sharedGrinders?: SharedGrinder[];
-  sharedBeans?: SharedCoffeeBean[];
-  sharedCoffeeAverages?: Record<string, number>;
   onSaveBrew: (entry: BrewLogEntry) => Promise<void>;
 }
 
@@ -76,15 +74,12 @@ export function BrewTimerView({
   coffees,
   grinders,
   sharedGrinders = [],
-  sharedBeans = [],
-  sharedCoffeeAverages = {},
   onSaveBrew,
 }: BrewTimerViewProps) {
   const orderedRecipes = useMemo(() => orderRecipes(recipes), [recipes]);
   const [stage, setStage] = useState<BrewStage>('setup');
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(orderedRecipes[0]?.id ?? '');
   const [selectedCoffeeId, setSelectedCoffeeId] = useState<string>('');
-  const [selectedCommunityBeanId, setSelectedCommunityBeanId] = useState('');
   const [selectedGrinderOption, setSelectedGrinderOption] = useState<string>('');
   const [coffeeGrams, setCoffeeGrams] = useState<number>(orderedRecipes[0]?.baseCoffeeGrams ?? 15);
   const [grindSetting, setGrindSetting] = useState<string>('');
@@ -114,9 +109,8 @@ export function BrewTimerView({
 
   const selectedBeanLabel = useMemo(() => {
     const localBean = coffees.find((coffee) => coffee.id === selectedCoffeeId);
-    if (localBean) return localBean.name;
-    return sharedBeans.find((bean) => bean.id === selectedCommunityBeanId)?.name;
-  }, [coffees, selectedCoffeeId, sharedBeans, selectedCommunityBeanId]);
+    return localBean?.name;
+  }, [coffees, selectedCoffeeId]);
 
   const selectedGrinderLabel = useMemo(() => {
     if (selectedGrinderPreset) return getGrinderDisplayName(selectedGrinderPreset);
@@ -223,7 +217,6 @@ export function BrewTimerView({
       createdAt: new Date().toISOString(),
       recipeId: selectedRecipe.id,
       coffeeId: selectedCoffeeId || undefined,
-      communityBeanId: selectedCommunityBeanId || undefined,
       grinderId: selectedSavedGrinder?.id,
       grinderPresetId: selectedGrinderPreset?.id,
       grinderName: selectedGrinderPreset
@@ -314,25 +307,6 @@ export function BrewTimerView({
                 {coffees.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} {c.roaster ? `(${c.roaster})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label style={{ fontWeight: 600 }}>
-              Community Coffee (optional)
-              <select
-                className="input-field"
-                value={selectedCommunityBeanId}
-                onChange={(e) => {
-                  setSelectedCommunityBeanId(e.target.value);
-                  setSavedNotice(false);
-                }}
-              >
-                <option value="">— None selected —</option>
-                {sharedBeans.map((bean) => (
-                  <option key={bean.id} value={bean.id}>
-                    {bean.name} {bean.roaster ? `(${bean.roaster})` : ''}
                   </option>
                 ))}
               </select>
@@ -452,9 +426,6 @@ export function BrewTimerView({
             {selectedRecipe.waterTempC && (
               <span className="badge">Temp: {selectedRecipe.waterTempC}°C</span>
             )}
-            {selectedCommunityBeanId && sharedCoffeeAverages[selectedCommunityBeanId] ? (
-              <span className="badge">Community coffee rating: {sharedCoffeeAverages[selectedCommunityBeanId]}/5</span>
-            ) : null}
           </div>
         </div>
 
@@ -521,7 +492,7 @@ export function BrewTimerView({
           <div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Target on Scale Now</div>
             <div style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--primary)' }}>
-              ~{brewState.suggestedCurrentWaterGrams} g
+              ~{Math.round(brewState.suggestedCurrentWaterGrams)} g
             </div>
           </div>
           <div>
