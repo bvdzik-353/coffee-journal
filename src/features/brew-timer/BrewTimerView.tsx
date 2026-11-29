@@ -11,7 +11,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { computeBrewState } from '../../domain/brewCalculator';
-import { DEFAULT_RECIPES } from '../../domain/defaultRecipes';
+import { DEFAULT_RECIPES } from '../../domain/v60Recipes';
 import { getGrinderDisplayName, GRINDER_PRESETS, parseGrindSetting } from '../../domain/grinders';
 import { elapsedSecondsSince } from '../../domain/timer';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
@@ -286,7 +286,7 @@ export function BrewTimerView({
             >
               {orderedRecipes.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name} {r.author ? `(${r.author})` : ''}
+                  {r.name}{r.author ? ` (${r.author})` : ''}
                 </option>
               ))}
             </select>

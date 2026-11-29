@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { DEFAULT_RECIPES } from '../domain/defaultRecipes';
+import { DEFAULT_RECIPES } from '../domain/v60Recipes';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../domain/types';
 import type {
   AppRepositories,
