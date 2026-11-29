@@ -3,7 +3,7 @@ import { Cog, Plus, Trash2 } from 'lucide-react';
 import { getGrinderDisplayName } from '../../domain/grinders';
 import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
-import type { SharedBrewMethod } from '../../domain/communityCatalog';
+import type { SharedBrewMethod, SharedGrinder } from '../../domain/communityCatalog';
 import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
 
 interface CatalogViewProps {
@@ -11,6 +11,7 @@ interface CatalogViewProps {
   coffees: CoffeeBean[];
   grinders: Grinder[];
   brewMethods?: SharedBrewMethod[];
+  sharedGrinders?: SharedGrinder[];
   onSaveCoffee: (bean: CoffeeBean) => Promise<void>;
   onDeleteCoffee: (id: string) => Promise<void>;
   onSaveGrinder: (grinder: Grinder) => Promise<void>;
@@ -22,6 +23,7 @@ function CatalogView({
   coffees,
   grinders,
   brewMethods = DEFAULT_BREW_METHODS,
+  sharedGrinders = [],
   onSaveCoffee,
   onDeleteCoffee,
   onSaveGrinder,
@@ -30,6 +32,11 @@ function CatalogView({
   const [grinderBrand, setGrinderBrand] = useState('');
   const [grinderModel, setGrinderModel] = useState('');
   const [grinderType, setGrinderType] = useState<'hand' | 'electric'>('hand');
+
+  const [communityGrinderQuery, setCommunityGrinderQuery] = useState('');
+  const [selectedCommunityGrinderId, setSelectedCommunityGrinderId] = useState('');
+  const [isCommunityDropdownOpen, setIsCommunityDropdownOpen] = useState(false);
+  const [communityMessage, setCommunityMessage] = useState('');
 
   const [formError, setFormError] = useState('');
 
@@ -330,6 +337,108 @@ function CatalogView({
           <span>Save Grinder</span>
         </button>
       </form>
+
+      {view === 'grinders' && sharedGrinders.length > 0 && (
+        <div className="card" style={{ marginBottom: '0.75rem' }}>
+          <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Community grinders</div>
+          <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
+            <input
+              type="text"
+              className="input-field"
+              placeholder="Search community grinders..."
+              value={communityGrinderQuery}
+              onFocus={() => setIsCommunityDropdownOpen(true)}
+              onChange={(e) => {
+                setCommunityGrinderQuery(e.target.value);
+                setSelectedCommunityGrinderId('');
+                setIsCommunityDropdownOpen(true);
+              }}
+              onBlur={() => setTimeout(() => setIsCommunityDropdownOpen(false), 150)}
+            />
+            {isCommunityDropdownOpen && (
+              <div
+                className="card"
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  right: 0,
+                  zIndex: 10,
+                  maxHeight: '220px',
+                  overflowY: 'auto',
+                  padding: '0.25rem',
+                }}
+              >
+                {sharedGrinders
+                  .filter((shared) =>
+                    getGrinderDisplayName(shared).toLowerCase().includes(communityGrinderQuery.toLowerCase())
+                  )
+                  .map((shared) => (
+                    <button
+                      key={shared.id}
+                      type="button"
+                      className="btn-secondary"
+                      style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '0.25rem' }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setSelectedCommunityGrinderId(shared.id);
+                        setCommunityGrinderQuery(getGrinderDisplayName(shared));
+                        setIsCommunityDropdownOpen(false);
+                        setCommunityMessage('');
+                      }}
+                    >
+                      {getGrinderDisplayName(shared)} ({shared.type})
+                    </button>
+                  ))}
+                {sharedGrinders.filter((shared) =>
+                  getGrinderDisplayName(shared).toLowerCase().includes(communityGrinderQuery.toLowerCase())
+                ).length === 0 && (
+                  <div style={{ color: 'var(--text-muted)', padding: '0.5rem' }}>No matching grinders.</div>
+                )}
+              </div>
+            )}
+          </div>
+          {selectedCommunityGrinderId && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={async () => {
+                const selected = sharedGrinders.find((g) => g.id === selectedCommunityGrinderId);
+                if (!selected) return;
+                const alreadyExists = grinders.some(
+                  (g) =>
+                    (g.brand ?? '').toLowerCase() === selected.brand.toLowerCase() &&
+                    (g.model ?? '').toLowerCase() === selected.model.toLowerCase()
+                );
+                if (alreadyExists) {
+                  setCommunityMessage('This grinder is already in your list.');
+                  return;
+                }
+                try {
+                  await onSaveGrinder({
+                    id: crypto.randomUUID(),
+                    name: `${selected.brand} ${selected.model}`,
+                    brand: selected.brand,
+                    model: selected.model,
+                    type: selected.type,
+                    createdAt: new Date().toISOString(),
+                  });
+                  setCommunityMessage('Community grinder added to your grinders.');
+                  setSelectedCommunityGrinderId('');
+                  setCommunityGrinderQuery('');
+                } catch (error) {
+                  setCommunityMessage(error instanceof Error ? error.message : 'Could not add grinder.');
+                }
+              }}
+            >
+              Add to my grinders
+            </button>
+          )}
+          {communityMessage && (
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>{communityMessage}</div>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Your Grinders ({grinders.length})</div>

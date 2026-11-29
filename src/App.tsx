@@ -164,7 +164,6 @@ export function App() {
           recipes={[...recipes, ...sharedRecipes]}
           coffees={coffees}
           grinders={grinders}
-          sharedGrinders={sharedGrinders}
           onSaveBrew={handleSaveBrew}
           onSaveGrinder={handleSaveGrinder}
           onDeleteGrinder={handleDeleteGrinder}
@@ -194,6 +193,7 @@ export function App() {
           coffees={coffees}
           grinders={grinders}
           brewMethods={brewMethods}
+          sharedGrinders={sharedGrinders}
           onSaveCoffee={handleSaveCoffee}
           onDeleteCoffee={handleDeleteCoffee}
           onSaveGrinder={handleSaveGrinder}
