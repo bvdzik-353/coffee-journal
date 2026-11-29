@@ -124,7 +124,6 @@ function isGrinder(value: unknown): value is Grinder {
     isOptionalString(value.brand) &&
     isOptionalString(value.model) &&
     (value.type === 'hand' || value.type === 'electric') &&
-    isOptionalString(value.notes) &&
     typeof value.createdAt === 'string'
   );
 }

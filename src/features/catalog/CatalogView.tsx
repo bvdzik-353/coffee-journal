@@ -30,7 +30,7 @@ function CatalogView({
   const [grinderBrand, setGrinderBrand] = useState('');
   const [grinderModel, setGrinderModel] = useState('');
   const [grinderType, setGrinderType] = useState<'hand' | 'electric'>('hand');
-  const [grinderNotes, setGrinderNotes] = useState('');
+
   const [formError, setFormError] = useState('');
 
   const [beanName, setBeanName] = useState('');
@@ -56,13 +56,11 @@ function CatalogView({
         brand,
         model,
         type: grinderType,
-        notes: grinderNotes.trim() || undefined,
         createdAt: new Date().toISOString(),
       });
 
       setGrinderBrand('');
       setGrinderModel('');
-      setGrinderNotes('');
       setFormError('');
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not save grinder.');
@@ -325,16 +323,6 @@ function CatalogView({
             </select>
           </label>
 
-          <label style={{ fontWeight: 600 }}>
-            Scale Notes
-            <input
-              type="text"
-              placeholder="e.g. 1 rotation = 100 clicks"
-              className="input-field"
-              value={grinderNotes}
-              onChange={(e) => setGrinderNotes(e.target.value)}
-            />
-          </label>
         </div>
 
         <button type="submit" className="btn-primary" style={{ marginTop: '0.9rem' }}>
@@ -364,7 +352,6 @@ function CatalogView({
                 <div style={{ fontWeight: 700 }}>
                   {getGrinderDisplayName(g)} <span className="badge">{g.type === 'hand' ? 'Hand' : 'Electric'}</span>
                 </div>
-                {g.notes && <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>{g.notes}</div>}
               </div>
               <button
                 type="button"

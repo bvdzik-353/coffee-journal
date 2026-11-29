@@ -33,7 +33,6 @@ export interface Grinder {
   brand?: string;
   model?: string;
   type: 'hand' | 'electric';
-  notes?: string;
   createdAt: string;
 }
 

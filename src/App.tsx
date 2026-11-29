@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_BREW_METHODS } from './domain/brewMethods';
-import type { BrewRecipe } from './domain/types';
+import type { BrewRecipe, Grinder } from './domain/types';
 import { useAppData } from './app/useAppData';
 import { useAuthSession } from './app/useAuthSession';
 import { useCommunityCatalog } from './app/useCommunityCatalog';
@@ -114,6 +114,17 @@ export function App() {
     await submitCommunityCatalogItem(supabase, 'recipe', recipe as unknown as Record<string, unknown>);
   };
 
+  const handleSubmitGrinderToCommunity = async (grinder: Grinder) => {
+    if (!supabase || !authUser) {
+      throw new Error('Sign in to submit grinders to the community.');
+    }
+    await submitCommunityCatalogItem(supabase, 'grinder', {
+      brand: grinder.brand,
+      model: grinder.model,
+      type: grinder.type,
+    });
+  };
+
 
   return (
     <>
@@ -155,6 +166,9 @@ export function App() {
           grinders={grinders}
           sharedGrinders={sharedGrinders}
           onSaveBrew={handleSaveBrew}
+          onSaveGrinder={handleSaveGrinder}
+          onDeleteGrinder={handleDeleteGrinder}
+          onSubmitGrinderToCommunity={handleSubmitGrinderToCommunity}
         />
       ) : activeTab === 'journal' ? (
         <JournalView
