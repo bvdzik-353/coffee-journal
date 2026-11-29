@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
-import type { Grinder } from '../domain/types';
+import { DEFAULT_RECIPES } from '../domain/defaultRecipes';
+import type { BrewRecipe, Grinder } from '../domain/types';
 import {
   applySyncedRecord,
   createLocalRepositories,
@@ -51,5 +53,44 @@ describe('account-scoped IndexedDB repositories', () => {
 
     expect(await getSyncQueue(userId)).toEqual([]);
     expect(await account.grinders.getById(remoteRecord.id)).toMatchObject(remoteRecord);
+  });
+
+  it('replaces stale built-in recipes while keeping user recipes', async () => {
+    const userId = crypto.randomUUID();
+    const dbName = `coffee-journal-db-user-${userId}`;
+    const staleRecipe: BrewRecipe = {
+      id: 'builtin-stale-v60',
+      name: 'Stale built-in',
+      method: 'v60',
+      isBuiltIn: true,
+      baseCoffeeGrams: 15,
+      baseWaterGrams: 250,
+      steps: [{ id: 'step', label: 'Old step', durationSec: 30, targetWaterGrams: 250 }],
+    };
+    const customRecipe: BrewRecipe = {
+      id: crypto.randomUUID(),
+      name: 'My recipe',
+      method: 'v60',
+      isBuiltIn: false,
+      baseCoffeeGrams: 15,
+      baseWaterGrams: 250,
+      steps: [{ id: 'step', label: 'Custom step', durationSec: 30, targetWaterGrams: 250 }],
+    };
+
+    const raw = await openDB(dbName, 1, {
+      upgrade(db) {
+        db.createObjectStore('recipes', { keyPath: 'id' });
+      },
+    });
+    await raw.put('recipes', staleRecipe);
+    await raw.put('recipes', customRecipe);
+    raw.close();
+
+    const repositories = createLocalRepositories(userId);
+    const ids = (await repositories.recipes.getAll()).map((recipe) => recipe.id);
+
+    expect(ids).not.toContain(staleRecipe.id);
+    expect(ids).toContain(customRecipe.id);
+    expect(ids).toEqual(expect.arrayContaining(DEFAULT_RECIPES.map((recipe) => recipe.id)));
   });
 });

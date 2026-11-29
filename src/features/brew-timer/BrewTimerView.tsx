@@ -1,10 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Pause, Play, RotateCcw } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ListOrdered,
+  Pause,
+  Play,
+  RotateCcw,
+  Settings2,
+} from 'lucide-react';
 import { computeBrewState } from '../../domain/brewCalculator';
+import { DEFAULT_RECIPES } from '../../domain/defaultRecipes';
 import { getGrinderDisplayName, GRINDER_PRESETS, parseGrindSetting } from '../../domain/grinders';
 import { elapsedSecondsSince } from '../../domain/timer';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
 import type { SharedCoffeeBean, SharedGrinder } from '../../domain/communityCatalog';
+import { BrewStepsPanel } from './BrewStepsPanel';
 
 interface BrewTimerViewProps {
   recipes: BrewRecipe[];
@@ -16,11 +28,47 @@ interface BrewTimerViewProps {
   onSaveBrew: (entry: BrewLogEntry) => Promise<void>;
 }
 
+type BrewStage = 'setup' | 'brew';
+
+/**
+ * Built-in recipes come back from IndexedDB in key order, which would make the
+ * default selection arbitrary. Keep them in DEFAULT_RECIPES order and append
+ * user-created recipes in the order the caller supplied.
+ */
+function orderRecipes(recipes: BrewRecipe[]): BrewRecipe[] {
+  const builtInRank = new Map(DEFAULT_RECIPES.map((recipe, index) => [recipe.id, index]));
+  const builtIns = recipes
+    .filter((recipe) => builtInRank.has(recipe.id))
+    .sort((a, b) => builtInRank.get(a.id)! - builtInRank.get(b.id)!);
+  const others = recipes.filter((recipe) => !builtInRank.has(recipe.id));
+  return [...builtIns, ...others];
+}
+
 function formatTime(sec: number): string {
   const whole = Math.floor(sec);
   const m = Math.floor(whole / 60);
   const s = whole % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function doseValidationError(grams: number): string | undefined {
+  const halfGramSteps = grams * 2;
+  if (
+    !Number.isFinite(grams) ||
+    grams < 1 ||
+    grams > 200 ||
+    Math.abs(halfGramSteps - Math.round(halfGramSteps)) > 1e-8
+  ) {
+    return 'Coffee dose must be between 1 and 200 g in 0.5 g steps.';
+  }
+  return undefined;
+}
+
+function grindValidationError(rawValue: string): string | undefined {
+  if (rawValue.trim() && parseGrindSetting(rawValue) === undefined) {
+    return 'Enter a number from 1 to 100 with at most one decimal place.';
+  }
+  return undefined;
 }
 
 export function BrewTimerView({
@@ -32,23 +80,27 @@ export function BrewTimerView({
   sharedCoffeeAverages = {},
   onSaveBrew,
 }: BrewTimerViewProps) {
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string>(recipes[0]?.id ?? '');
+  const orderedRecipes = useMemo(() => orderRecipes(recipes), [recipes]);
+  const [stage, setStage] = useState<BrewStage>('setup');
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string>(orderedRecipes[0]?.id ?? '');
   const [selectedCoffeeId, setSelectedCoffeeId] = useState<string>('');
   const [selectedCommunityBeanId, setSelectedCommunityBeanId] = useState('');
   const [selectedGrinderOption, setSelectedGrinderOption] = useState<string>('');
-  const [coffeeGrams, setCoffeeGrams] = useState<number>(recipes[0]?.baseCoffeeGrams ?? 15);
+  const [coffeeGrams, setCoffeeGrams] = useState<number>(orderedRecipes[0]?.baseCoffeeGrams ?? 15);
   const [grindSetting, setGrindSetting] = useState<string>('');
   const [grindSettingError, setGrindSettingError] = useState<string>('');
+  const [doseError, setDoseError] = useState<string>('');
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [showSteps, setShowSteps] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string>('');
   const timerStartedAtRef = useRef<number | null>(null);
   const elapsedBeforeStartRef = useRef(0);
 
   const selectedRecipe = useMemo(
-    () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
-    [recipes, selectedRecipeId]
+    () => orderedRecipes.find((r) => r.id === selectedRecipeId) ?? orderedRecipes[0],
+    [orderedRecipes, selectedRecipeId]
   );
   const selectedGrinderPreset = useMemo(() => {
     if (!selectedGrinderOption.startsWith('preset:')) return undefined;
@@ -59,6 +111,23 @@ export function BrewTimerView({
       )
     )].find((preset) => preset.id === selectedGrinderOption.slice('preset:'.length));
   }, [selectedGrinderOption, sharedGrinders]);
+
+  const selectedBeanLabel = useMemo(() => {
+    const localBean = coffees.find((coffee) => coffee.id === selectedCoffeeId);
+    if (localBean) return localBean.name;
+    return sharedBeans.find((bean) => bean.id === selectedCommunityBeanId)?.name;
+  }, [coffees, selectedCoffeeId, sharedBeans, selectedCommunityBeanId]);
+
+  const selectedGrinderLabel = useMemo(() => {
+    if (selectedGrinderPreset) return getGrinderDisplayName(selectedGrinderPreset);
+    if (selectedGrinderOption.startsWith('saved:')) {
+      const savedGrinder = grinders.find(
+        (grinder) => grinder.id === selectedGrinderOption.slice('saved:'.length)
+      );
+      return savedGrinder ? getGrinderDisplayName(savedGrinder) : undefined;
+    }
+    return undefined;
+  }, [grinders, selectedGrinderOption, selectedGrinderPreset]);
 
   useEffect(() => {
     const startedAt = timerStartedAtRef.current;
@@ -76,12 +145,7 @@ export function BrewTimerView({
     return computeBrewState(selectedRecipe, coffeeGrams, elapsedSec);
   }, [selectedRecipe, coffeeGrams, elapsedSec]);
 
-  const handleSelectRecipe = (id: string) => {
-    setSelectedRecipeId(id);
-    const found = recipes.find((r) => r.id === id);
-    if (found) {
-      setCoffeeGrams(found.baseCoffeeGrams);
-    }
+  const resetTimer = () => {
     timerStartedAtRef.current = null;
     elapsedBeforeStartRef.current = 0;
     setIsRunning(false);
@@ -90,34 +154,63 @@ export function BrewTimerView({
     setSaveError('');
   };
 
+  const handleSelectRecipe = (id: string) => {
+    setSelectedRecipeId(id);
+    const found = orderedRecipes.find((r) => r.id === id);
+    if (found) {
+      setCoffeeGrams(found.baseCoffeeGrams);
+    }
+    resetTimer();
+    setDoseError('');
+    setGrindSettingError('');
+    setShowSteps(false);
+  };
+
   const handleReset = () => {
-    timerStartedAtRef.current = null;
-    elapsedBeforeStartRef.current = 0;
-    setIsRunning(false);
-    setElapsedSec(0);
-    setSavedNotice(false);
-    setSaveError('');
+    resetTimer();
+  };
+
+  const handleEnterBrew = (skip: boolean) => {
+    if (!selectedRecipe) return;
+    let nextDose = coffeeGrams;
+    let nextGrind = grindSetting;
+
+    if (skip) {
+      if (doseValidationError(nextDose)) nextDose = selectedRecipe.baseCoffeeGrams;
+      if (grindValidationError(nextGrind)) nextGrind = '';
+      setDoseError('');
+      setGrindSettingError('');
+    } else {
+      const doseMessage = doseValidationError(nextDose);
+      const grindMessage = grindValidationError(nextGrind);
+      setDoseError(doseMessage ?? '');
+      setGrindSettingError(grindMessage ?? '');
+      if (doseMessage || grindMessage) return;
+    }
+
+    setCoffeeGrams(nextDose);
+    setGrindSetting(nextGrind);
+    resetTimer();
+    setStage('brew');
+  };
+
+  const handleEditSetup = () => {
+    resetTimer();
+    setShowSteps(false);
+    setStage('setup');
   };
 
   const handleSave = async () => {
     if (!selectedRecipe || !brewState) return;
-    const halfGramSteps = coffeeGrams * 2;
-    if (
-      !Number.isFinite(coffeeGrams) ||
-      coffeeGrams < 1 ||
-      coffeeGrams > 200 ||
-      Math.abs(halfGramSteps - Math.round(halfGramSteps)) > 1e-8
-    ) {
-      setSaveError('Coffee dose must be between 1 and 200 g in 0.5 g steps.');
+
+    const doseMessage = doseValidationError(coffeeGrams);
+    const grindMessage = grindValidationError(grindSetting);
+    if (doseMessage || grindMessage) {
+      setSaveError(doseMessage ?? grindMessage ?? 'Could not save brew.');
       return;
     }
 
     const parsedGrindSetting = parseGrindSetting(grindSetting);
-    if (grindSetting.trim() && parsedGrindSetting === undefined) {
-      setGrindSettingError('Enter a number from 1 to 100 with at most one decimal place.');
-      return;
-    }
-
     const startedAt = timerStartedAtRef.current;
     const finalElapsedSec = startedAt === null
       ? elapsedSec
@@ -180,177 +273,232 @@ export function BrewTimerView({
     return <div className="card">No recipes available.</div>;
   }
 
+  const activeStepIndex =
+    (isRunning || elapsedSec > 0) && brewState.currentStepIndex >= 0
+      ? brewState.currentStepIndex
+      : undefined;
+
+  if (stage === 'setup') {
+    return (
+      <div>
+        <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Brew Setup</h1>
+
+        <div className="card">
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.75rem' }}>
+            Recipe
+            <select
+              className="input-field"
+              value={selectedRecipe.id}
+              onChange={(e) => handleSelectRecipe(e.target.value)}
+            >
+              {orderedRecipes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} {r.author ? `(${r.author})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <label style={{ fontWeight: 600 }}>
+              Coffee Bean (optional)
+              <select
+                className="input-field"
+                value={selectedCoffeeId}
+                onChange={(e) => {
+                  setSelectedCoffeeId(e.target.value);
+                  setSavedNotice(false);
+                }}
+              >
+                <option value="">— None selected —</option>
+                {coffees.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.roaster ? `(${c.roaster})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ fontWeight: 600 }}>
+              Community Coffee (optional)
+              <select
+                className="input-field"
+                value={selectedCommunityBeanId}
+                onChange={(e) => {
+                  setSelectedCommunityBeanId(e.target.value);
+                  setSavedNotice(false);
+                }}
+              >
+                <option value="">— None selected —</option>
+                {sharedBeans.map((bean) => (
+                  <option key={bean.id} value={bean.id}>
+                    {bean.name} {bean.roaster ? `(${bean.roaster})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ fontWeight: 600 }}>
+              Grinder (optional)
+              <select
+                className="input-field"
+                value={selectedGrinderOption}
+                onChange={(e) => {
+                  setSelectedGrinderOption(e.target.value);
+                  setGrindSetting('');
+                  setGrindSettingError('');
+                  setSavedNotice(false);
+                }}
+              >
+                <option value="">— None selected —</option>
+                <optgroup label="Built-in hand grinders">
+                  {GRINDER_PRESETS.filter((preset) => preset.type === 'hand').map((preset) => (
+                    <option key={preset.id} value={`preset:${preset.id}`}>
+                      {getGrinderDisplayName(preset)}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Built-in electric grinders">
+                  {GRINDER_PRESETS.filter((preset) => preset.type === 'electric').map((preset) => (
+                    <option key={preset.id} value={`preset:${preset.id}`}>
+                      {getGrinderDisplayName(preset)}
+                    </option>
+                  ))}
+                </optgroup>
+                {sharedGrinders.filter((shared) =>
+                  !GRINDER_PRESETS.some((preset) =>
+                    preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
+                    preset.model.toLowerCase() === shared.model.toLowerCase()
+                  )
+                ).length > 0 && (
+                  <optgroup label="Community catalog">
+                    {sharedGrinders.filter((shared) =>
+                      !GRINDER_PRESETS.some((preset) =>
+                        preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
+                        preset.model.toLowerCase() === shared.model.toLowerCase()
+                      )
+                    ).map((grinder) => (
+                      <option key={grinder.id} value={`preset:${grinder.id}`}>
+                        {getGrinderDisplayName(grinder)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {grinders.length > 0 && (
+                  <optgroup label="My grinders">
+                    {grinders.map((g) => (
+                      <option key={g.id} value={`saved:${g.id}`}>
+                        {getGrinderDisplayName(g)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <label style={{ fontWeight: 600 }}>
+              Coffee Dose [g]
+              <input
+                type="number"
+                min={1}
+                max={200}
+                step={0.5}
+                className="input-field"
+                value={coffeeGrams}
+                onChange={(e) => {
+                  setCoffeeGrams(Number(e.target.value) || 0);
+                  setDoseError('');
+                  setSavedNotice(false);
+                  setSaveError('');
+                }}
+              />
+              {doseError && (
+                <span role="alert" style={{ display: 'block', marginTop: '0.35rem', color: 'var(--primary)' }}>
+                  {doseError}
+                </span>
+              )}
+            </label>
+
+            <label style={{ fontWeight: 600 }}>
+              Grind Setting (1–100, optional)
+              <input
+                type="number"
+                min={1}
+                max={100}
+                step={0.1}
+                placeholder="e.g. 22.5"
+                inputMode="decimal"
+                className="input-field"
+                value={grindSetting}
+                onChange={(e) => {
+                  setGrindSetting(e.target.value);
+                  setGrindSettingError('');
+                  setSavedNotice(false);
+                  setSaveError('');
+                }}
+              />
+              {grindSettingError && (
+                <span role="alert" style={{ display: 'block', marginTop: '0.35rem', color: 'var(--primary)' }}>
+                  {grindSettingError}
+                </span>
+              )}
+            </label>
+          </div>
+
+          <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="badge">Target Water: {brewState.totalTargetWaterGrams} g</span>
+            {selectedRecipe.waterTempC && (
+              <span className="badge">Temp: {selectedRecipe.waterTempC}°C</span>
+            )}
+            {selectedCommunityBeanId && sharedCoffeeAverages[selectedCommunityBeanId] ? (
+              <span className="badge">Community coffee rating: {sharedCoffeeAverages[selectedCommunityBeanId]}/5</span>
+            ) : null}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn-primary" onClick={() => handleEnterBrew(false)}>
+            <ArrowRight size={18} />
+            <span>Next: Brew</span>
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => handleEnterBrew(true)}>
+            <span>Skip</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Brew Assistant</h1>
+      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Brew</h1>
 
-      <div className="card">
-        <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.75rem' }}>
-          Recipe
-          <select
-            className="input-field"
-            value={selectedRecipe.id}
-            onChange={(e) => handleSelectRecipe(e.target.value)}
-          >
-            {recipes.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} {r.author ? `(${r.author})` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
-          <label style={{ fontWeight: 600 }}>
-            Coffee Bean (optional)
-            <select
-              className="input-field"
-              value={selectedCoffeeId}
-              onChange={(e) => {
-                setSelectedCoffeeId(e.target.value);
-                setSavedNotice(false);
-              }}
-            >
-              <option value="">— None selected —</option>
-              {coffees.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} {c.roaster ? `(${c.roaster})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Community Coffee (optional)
-            <select
-              className="input-field"
-              value={selectedCommunityBeanId}
-              onChange={(e) => {
-                setSelectedCommunityBeanId(e.target.value);
-                setSavedNotice(false);
-              }}
-            >
-              <option value="">— None selected —</option>
-              {sharedBeans.map((bean) => (
-                <option key={bean.id} value={bean.id}>
-                  {bean.name} {bean.roaster ? `(${bean.roaster})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Grinder (optional)
-            <select
-              className="input-field"
-              value={selectedGrinderOption}
-              onChange={(e) => {
-                setSelectedGrinderOption(e.target.value);
-                setGrindSetting('');
-                setGrindSettingError('');
-                setSavedNotice(false);
-              }}
-            >
-              <option value="">— None selected —</option>
-              <optgroup label="Built-in hand grinders">
-                {GRINDER_PRESETS.filter((preset) => preset.type === 'hand').map((preset) => (
-                  <option key={preset.id} value={`preset:${preset.id}`}>
-                    {getGrinderDisplayName(preset)}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Built-in electric grinders">
-                {GRINDER_PRESETS.filter((preset) => preset.type === 'electric').map((preset) => (
-                  <option key={preset.id} value={`preset:${preset.id}`}>
-                    {getGrinderDisplayName(preset)}
-                  </option>
-                ))}
-              </optgroup>
-              {sharedGrinders.filter((shared) =>
-                !GRINDER_PRESETS.some((preset) =>
-                  preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
-                  preset.model.toLowerCase() === shared.model.toLowerCase()
-                )
-              ).length > 0 && (
-                <optgroup label="Community catalog">
-                  {sharedGrinders.filter((shared) =>
-                    !GRINDER_PRESETS.some((preset) =>
-                      preset.brand.toLowerCase() === shared.brand.toLowerCase() &&
-                      preset.model.toLowerCase() === shared.model.toLowerCase()
-                    )
-                  ).map((grinder) => (
-                    <option key={grinder.id} value={`preset:${grinder.id}`}>
-                      {getGrinderDisplayName(grinder)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {grinders.length > 0 && (
-                <optgroup label="My grinders">
-                  {grinders.map((g) => (
-                    <option key={g.id} value={`saved:${g.id}`}>
-                      {getGrinderDisplayName(g)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.75rem',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <div style={{ fontWeight: 700 }}>{selectedRecipe.name}</div>
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+            {coffeeGrams} g / {brewState.totalTargetWaterGrams} g
+            {selectedRecipe.waterTempC !== undefined ? ` · ${selectedRecipe.waterTempC} °C` : ''}
+            {selectedBeanLabel ? ` · ${selectedBeanLabel}` : ''}
+            {selectedGrinderLabel ? ` · ${selectedGrinderLabel}` : ''}
+            {grindSetting.trim() ? ` · grind ${grindSetting}` : ''}
+          </div>
         </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-          <label style={{ fontWeight: 600 }}>
-            Coffee Dose [g]
-            <input
-              type="number"
-              min={1}
-              max={200}
-              step={0.5}
-              className="input-field"
-              value={coffeeGrams}
-              onChange={(e) => {
-                setCoffeeGrams(Number(e.target.value) || 0);
-                setSavedNotice(false);
-                setSaveError('');
-              }}
-            />
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Grind Setting (1–100, optional)
-            <input
-              type="number"
-              min={1}
-              max={100}
-              step={0.1}
-              placeholder="e.g. 22.5"
-              inputMode="decimal"
-              className="input-field"
-              value={grindSetting}
-              onChange={(e) => {
-                setGrindSetting(e.target.value);
-                setGrindSettingError('');
-                setSavedNotice(false);
-                setSaveError('');
-              }}
-            />
-            {grindSettingError && (
-              <span role="alert" style={{ display: 'block', marginTop: '0.35rem', color: 'var(--primary)' }}>
-                {grindSettingError}
-              </span>
-            )}
-          </label>
-        </div>
-
-        <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <span className="badge">Target Water: {brewState.totalTargetWaterGrams} g</span>
-          {selectedRecipe.waterTempC && (
-            <span className="badge">Temp: {selectedRecipe.waterTempC}°C</span>
-          )}
-          {selectedCommunityBeanId && sharedCoffeeAverages[selectedCommunityBeanId] ? (
-            <span className="badge">Community coffee rating: {sharedCoffeeAverages[selectedCommunityBeanId]}/5</span>
-          ) : null}
-        </div>
+        <button type="button" className="btn-secondary" onClick={handleEditSetup}>
+          <Settings2 size={16} />
+          <span>Edit setup</span>
+        </button>
       </div>
 
       <div className="card" style={{ textAlign: 'center' }}>
@@ -435,6 +583,30 @@ export function BrewTimerView({
           </p>
         )}
       </div>
+
+      <div style={{ marginTop: '0.75rem' }}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setShowSteps((current) => !current)}
+          aria-expanded={showSteps}
+          aria-controls="brew-steps-panel"
+        >
+          <ListOrdered size={18} />
+          <span>{showSteps ? 'Hide steps' : 'Steps'}</span>
+          {showSteps ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+      </div>
+
+      {showSteps && (
+        <div id="brew-steps-panel" style={{ marginTop: '0.75rem' }}>
+          <BrewStepsPanel
+            recipe={selectedRecipe}
+            coffeeGrams={coffeeGrams}
+            activeStepIndex={activeStepIndex}
+          />
+        </div>
+      )}
     </div>
   );
 }

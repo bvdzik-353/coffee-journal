@@ -31,6 +31,73 @@ function resolvePourDurationSec(step: BrewStep, addedWaterGrams: number): number
   return Math.max(1, Math.min(step.durationSec, Math.ceil(addedWaterGrams / 10)));
 }
 
+export interface BrewScheduleStep {
+  index: number;
+  step: BrewStep;
+  startSec: number;
+  endSec: number;
+  /** Cumulative water target at the end of this step, scaled to the actual dose. */
+  targetWaterGrams: number;
+  /** Water added during this step, scaled to the actual dose. */
+  addedWaterGrams: number;
+  /** Active pouring time; the rest of the step is rest or drawdown. */
+  pourDurationSec: number;
+}
+
+export interface BrewSchedule {
+  steps: BrewScheduleStep[];
+  totalSec: number;
+  totalWaterGrams: number;
+  /** Water-to-coffee ratio, e.g. 16.7 for 1:16.7. */
+  ratio: number;
+}
+
+/**
+ * Builds the full timeline for a recipe so the steps can be read without
+ * running the timer. Mirrors the scaling used by computeBrewState.
+ */
+export function computeBrewSchedule(recipe: BrewRecipe, actualCoffeeGrams: number): BrewSchedule {
+  const scale = recipe.baseCoffeeGrams > 0 ? actualCoffeeGrams / recipe.baseCoffeeGrams : 1;
+  const totalWaterGrams = scaleWaterGrams(
+    recipe.baseWaterGrams,
+    recipe.baseCoffeeGrams,
+    actualCoffeeGrams
+  );
+
+  const steps: BrewScheduleStep[] = [];
+  let cursorSec = 0;
+  let previousTargetWaterGrams = 0;
+
+  for (let index = 0; index < recipe.steps.length; index++) {
+    const step = recipe.steps[index];
+    const targetWaterGrams = Math.round(step.targetWaterGrams * scale * 10) / 10;
+    const previousTarget = Math.round(previousTargetWaterGrams * scale * 10) / 10;
+    const addedWaterGrams = Math.round(Math.max(0, targetWaterGrams - previousTarget) * 10) / 10;
+    const startSec = cursorSec;
+    const endSec = cursorSec + step.durationSec;
+
+    steps.push({
+      index,
+      step,
+      startSec,
+      endSec,
+      targetWaterGrams,
+      addedWaterGrams,
+      pourDurationSec: resolvePourDurationSec(step, addedWaterGrams),
+    });
+
+    cursorSec = endSec;
+    previousTargetWaterGrams = step.targetWaterGrams;
+  }
+
+  return {
+    steps,
+    totalSec: cursorSec,
+    totalWaterGrams,
+    ratio: actualCoffeeGrams > 0 ? Math.round((totalWaterGrams / actualCoffeeGrams) * 10) / 10 : 0,
+  };
+}
+
 export function computeBrewState(
   recipe: BrewRecipe,
   actualCoffeeGrams: number,

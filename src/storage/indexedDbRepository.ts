@@ -71,10 +71,7 @@ function getDb(dbName = DB_NAME): Promise<IDBPDatabase<CoffeeJournalDB>> {
           db.createObjectStore('grinders', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('recipes')) {
-          const store = db.createObjectStore('recipes', { keyPath: 'id' });
-          for (const recipe of DEFAULT_RECIPES) {
-            store.put(recipe);
-          }
+          db.createObjectStore('recipes', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('syncQueue')) {
           const store = db.createObjectStore('syncQueue', { keyPath: 'id' });
@@ -88,17 +85,22 @@ function getDb(dbName = DB_NAME): Promise<IDBPDatabase<CoffeeJournalDB>> {
     });
     dbPromise = opening
       .then(async (db) => {
-        // Seed built-in recipes once, at database open time, instead of as a
-        // side effect of reading recipes. Keep the store non-empty for fresh
-        // databases and for databases whose recipes were all removed.
-        const recipeCount = await db.count('recipes');
-        if (recipeCount === 0) {
-          const tx = db.transaction('recipes', 'readwrite');
-          for (const recipe of DEFAULT_RECIPES) {
-            await tx.store.put(recipe);
-          }
-          await tx.done;
+        // Built-in recipes are read-only and never synced, so reconcile them
+        // on every open: upsert the current set and drop any built-in that is
+        // no longer part of it. User-created recipes are never touched.
+        const tx = db.transaction('recipes', 'readwrite');
+        const store = tx.objectStore('recipes');
+        const builtInIds = new Set(DEFAULT_RECIPES.map((recipe) => recipe.id));
+        for (const recipe of DEFAULT_RECIPES) {
+          await store.put(recipe);
         }
+        const stored = await store.getAll();
+        for (const recipe of stored) {
+          if (recipe.isBuiltIn && !builtInIds.has(recipe.id)) {
+            await store.delete(recipe.id);
+          }
+        }
+        await tx.done;
         return db;
       })
       .catch((error: unknown) => {
