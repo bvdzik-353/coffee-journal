@@ -25,6 +25,18 @@ export const GRINDER_PRESETS: GrinderPreset[] = [
     type: 'hand',
   },
   {
+    id: 'comandante-mk4-c40',
+    brand: 'Comandante',
+    model: 'MK4 C40',
+    type: 'hand',
+  },
+  {
+    id: 'comandante-mk4-c40-red-click',
+    brand: 'Comandante',
+    model: 'MK4 C40 Red Click',
+    type: 'hand',
+  },
+  {
     id: 'kingrinder-k6',
     brand: 'KINGrinder',
     model: 'K6',
@@ -34,6 +46,12 @@ export const GRINDER_PRESETS: GrinderPreset[] = [
     id: 'timemore-c3',
     brand: 'TIMEMORE',
     model: 'Chestnut C3',
+    type: 'hand',
+  },
+  {
+    id: 'timemore-c3-simple',
+    brand: 'Timemore',
+    model: 'C3',
     type: 'hand',
   },
   {

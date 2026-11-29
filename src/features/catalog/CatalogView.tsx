@@ -338,7 +338,7 @@ function CatalogView({
         </button>
       </form>
 
-      {view === 'grinders' && sharedGrinders.length > 0 && (
+      {view === 'grinders' && (
         <div className="card" style={{ marginBottom: '0.75rem' }}>
           <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Community grinders</div>
           <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
