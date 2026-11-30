@@ -24,6 +24,8 @@ import {
   reviewCommunityCatalogSubmission,
 } from '../../storage/communityCatalogRepository';
 import { supabase } from '../../storage/supabaseClient';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface AdminRecipeStepForm {
   id: string;
@@ -32,6 +34,12 @@ interface AdminRecipeStepForm {
   pourDurationSec: string;
   targetWaterGrams: string;
   tip: string;
+}
+
+function payloadSearchText(payload: Record<string, unknown>): string {
+  return Object.values(payload)
+    .flatMap((value) => (typeof value === 'string' ? value : Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []))
+    .join(' ');
 }
 
 function createAdminStep(targetWaterGrams = '250'): AdminRecipeStepForm {
@@ -57,6 +65,9 @@ export function AdminReviewView() {
   const [isSavingEntry, setIsSavingEntry] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [submissionQuery, setSubmissionQuery] = useState('');
+  const [entryQuery, setEntryQuery] = useState('');
+  const [discussionQuery, setDiscussionQuery] = useState('');
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<'recipe' | 'brew_method' | 'coffee_bean' | null>(null);
   const [editName, setEditName] = useState('');
@@ -393,15 +404,44 @@ export function AdminReviewView() {
     }
   };
 
+  const filteredSubmissions = submissions.filter((submission) => {
+    if (!submissionQuery.trim()) return true;
+    return matchesQuery(
+      submissionQuery,
+      getCatalogEntryLabel({ id: submission.id, kind: submission.kind, payload: submission.payload, created_at: submission.created_at, updated_at: submission.created_at }),
+      submission.kind.replace('_', ' '),
+      submission.status,
+      submission.review_note ?? '',
+      payloadSearchText(submission.payload)
+    );
+  });
+
+  const filteredEntries = entries.filter((entry) => {
+    if (!entryQuery.trim()) return true;
+    return matchesQuery(entryQuery, getCatalogEntryLabel(entry), entry.kind.replace('_', ' '), payloadSearchText(entry.payload));
+  });
+
+  const filteredDiscussions = discussions.filter((discussion) => {
+    if (!discussionQuery.trim()) return true;
+    const replies = repliesByDiscussion[discussion.id] ?? [];
+    return matchesQuery(discussionQuery, discussion.title, discussion.body, ...replies.map((reply) => reply.body));
+  });
+
   if (!supabase) return <div className="card">Cloud configuration is required for catalog review.</div>;
 
   return (
     <div>
       <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Catalog Review</h1>
       <p className="card">Only entries approved here are visible in the shared catalog. Database policies enforce admin access.</p>
-      {isLoading ? <div className="card" role="status">Loading submissions…</div> : submissions.length === 0 ? (
-        <div className="card">No submissions are waiting for review.</div>
-      ) : submissions.map((submission) => (
+
+      <section className="card">
+      <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Pending submissions ({filteredSubmissions.length}{submissionQuery.trim() ? ` / ${submissions.length}` : ''})</h2>
+      <SearchFilter label="Search submissions" placeholder="Search submissions..." value={submissionQuery} onChange={setSubmissionQuery} resultCount={filteredSubmissions.length} totalCount={submissions.length} />
+      {isLoading ? <div role="status">Loading submissions…</div> : submissions.length === 0 ? (
+        <div>No submissions are waiting for review.</div>
+      ) : filteredSubmissions.length === 0 ? (
+        <div style={{ color: 'var(--text-muted)' }}>No matching submissions.</div>
+      ) : filteredSubmissions.map((submission) => (
         <article className="card" key={submission.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
             <strong>{getCatalogEntryLabel({
@@ -474,12 +514,16 @@ export function AdminReviewView() {
           </div>
         </article>
       ))}
+      </section>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Published community entries ({entries.length})</h2>
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Published community entries ({filteredEntries.length}{entryQuery.trim() ? ` / ${entries.length}` : ''})</h2>
+        <SearchFilter label="Search entries" placeholder="Search entries..." value={entryQuery} onChange={setEntryQuery} resultCount={filteredEntries.length} totalCount={entries.length} />
         {entries.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No community entries have been published yet.</p>
-        ) : entries.map((entry) => (
+        ) : filteredEntries.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No matching entries.</p>
+        ) : filteredEntries.map((entry) => (
           <article className="recipe-list-item" key={entry.id}>
             <div>
               <strong>{getCatalogEntryLabel(entry)}</strong>
@@ -673,10 +717,13 @@ export function AdminReviewView() {
       </section>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community discussions ({discussions.length})</h2>
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community discussions ({filteredDiscussions.length}{discussionQuery.trim() ? ` / ${discussions.length}` : ''})</h2>
+        <SearchFilter label="Search discussions" placeholder="Search discussions..." value={discussionQuery} onChange={setDiscussionQuery} resultCount={filteredDiscussions.length} totalCount={discussions.length} />
         {discussions.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No discussions yet.</p>
-        ) : discussions.map((discussion) => {
+        ) : filteredDiscussions.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No matching discussions.</p>
+        ) : filteredDiscussions.map((discussion) => {
           const replies = repliesByDiscussion[discussion.id] ?? [];
           return (
             <article className="recipe-list-item" key={discussion.id}>

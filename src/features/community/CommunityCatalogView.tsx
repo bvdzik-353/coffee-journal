@@ -5,26 +5,38 @@ import type {
   CommunityCatalogEntry,
   CommunityCatalogKind,
   CommunityCatalogSubmission,
+  CommunityCoffeeRating,
 } from '../../domain/communityCatalog';
-import { getCatalogEntryLabel, toSharedRecipes } from '../../domain/communityCatalog';
-import type { BrewRecipe, BrewStep } from '../../domain/types';
+import {
+  COMMUNITY_RATING_MAX,
+  COMMUNITY_RATING_MIN,
+  getCatalogEntryLabel,
+  toSharedRecipes,
+} from '../../domain/communityCatalog';
+import type { BrewRecipe, BrewStep, CoffeeBean } from '../../domain/types';
+import { isCommunityBeanAdded, toLocalCoffeeBeanFromCommunity } from '../../domain/coffeeBean';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import { DEFAULT_RECIPES } from '../../domain/defaultRecipes';
 import {
   getCommunityCatalog,
+  getCommunityCoffeeRatings,
   getMyCatalogSubmissions,
-  getCommunityCoffeeAverage,
   submitCommunityCatalogItem,
   submitCommunityCoffeeRating,
 } from '../../storage/communityCatalogRepository';
 import { supabase } from '../../storage/supabaseClient';
 import { CommunityDiscussions } from './CommunityDiscussions';
+import { Score10Picker } from '../../ui/Score10Picker';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface CommunityCatalogViewProps {
   user: User | null;
   recipes: BrewRecipe[];
+  coffees: CoffeeBean[];
   canSubmitRecipes: boolean;
   onSubmitRecipeToCommunity: (recipe: BrewRecipe) => Promise<void>;
+  onSaveCoffee: (bean: CoffeeBean) => Promise<void>;
 }
 
 type CommunityCatalogTab = 'beans' | 'grinders' | 'recipes' | 'discussions';
@@ -125,7 +137,7 @@ function RecipeDetails({ recipe }: { recipe: BrewRecipe }) {
   );
 }
 
-export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmitRecipeToCommunity }: CommunityCatalogViewProps) {
+export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes, onSubmitRecipeToCommunity, onSaveCoffee }: CommunityCatalogViewProps) {
   const [entries, setEntries] = useState<CommunityCatalogEntry[]>([]);
   const [submissions, setSubmissions] = useState<CommunityCatalogSubmission[]>([]);
   const [tab, setTab] = useState<CommunityCatalogTab>('beans');
@@ -139,7 +151,9 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
   const [expandedBuiltInId, setExpandedBuiltInId] = useState<string | null>(null);
   const [submittingRecipeId, setSubmittingRecipeId] = useState<string | null>(null);
   const [coffeeAverages, setCoffeeAverages] = useState<Record<string, number>>({});
-  const [ratingDrafts, setRatingDrafts] = useState<Record<string, { rating: string; note: string }>>({});
+  const [ratingCounts, setRatingCounts] = useState<Record<string, number>>({});
+  const [myRatings, setMyRatings] = useState<Record<string, CommunityCoffeeRating>>({});
+  const [ratingDrafts, setRatingDrafts] = useState<Record<string, { rating: number | null; note: string }>>({});
 
   const refresh = useCallback(async () => {
     const client = supabase;
@@ -153,12 +167,22 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
       setSubmissions(mySubmissions);
       setErrorMessage('');
       const averages: Record<string, number> = {};
+      const counts: Record<string, number> = {};
+      const mine: Record<string, CommunityCoffeeRating> = {};
       await Promise.all(
         catalog.filter((entry) => entry.kind === 'coffee_bean').map(async (entry) => {
-          averages[entry.id] = (await getCommunityCoffeeAverage(client, entry.id)) ?? 0;
+          const ratings = await getCommunityCoffeeRatings(client, entry.id);
+          counts[entry.id] = ratings.length;
+          averages[entry.id] = ratings.length > 0
+            ? ratings.reduce((sum, rating) => sum + rating.rating, 0) / ratings.length
+            : 0;
+          const myRating = user ? ratings.find((rating) => rating.user_id === user.id) : undefined;
+          if (myRating) mine[entry.id] = myRating;
         })
       );
       setCoffeeAverages(averages);
+      setRatingCounts(counts);
+      setMyRatings(mine);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not load the community catalog.');
     } finally {
@@ -174,6 +198,45 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
   const visibleEntries = activeKind ? entries.filter((entry) => entry.kind === activeKind) : [];
   const communityRecipes = toSharedRecipes(entries.filter((entry) => entry.kind === 'recipe'));
   const localCustomRecipes = recipes.filter((recipe) => !recipe.isBuiltIn);
+
+  const [query, setQuery] = useState('');
+  const hasQuery = query.trim().length > 0;
+
+  const matchesCommunityEntry = (entry: CommunityCatalogEntry): boolean => {
+    if (!hasQuery) return true;
+    const payloadStrings = Object.values(entry.payload)
+      .flatMap((value) =>
+        typeof value === 'string' ? value : Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+      )
+      .join(' ');
+    return matchesQuery(query, getCatalogEntryLabel(entry), entry.kind.replace('_', ' '), payloadStrings);
+  };
+
+  const matchesCommunityRecipe = (recipe: BrewRecipe): boolean => {
+    if (!hasQuery) return true;
+    return matchesQuery(
+      query,
+      recipe.name,
+      recipe.author,
+      recipe.method,
+      `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`,
+      recipe.steps.map((step) => [step.label, step.tip].filter(Boolean).join(' ')).join(' ')
+    );
+  };
+
+  const filteredVisibleEntries = visibleEntries.filter(matchesCommunityEntry);
+  const filteredCommunityRecipes = communityRecipes.filter(matchesCommunityRecipe);
+  const filteredBuiltInRecipes = DEFAULT_RECIPES.filter(matchesCommunityRecipe);
+  const filteredLocalCustomRecipes = localCustomRecipes.filter(matchesCommunityRecipe);
+  const filteredSubmissions = submissions.filter((submission) => {
+    if (!hasQuery) return true;
+    return matchesQuery(
+      query,
+      getCatalogEntryLabel({ id: submission.id, kind: submission.kind, payload: submission.payload, created_at: submission.created_at, updated_at: submission.created_at }),
+      submission.kind.replace('_', ' '),
+      submissionStatusLabel(submission)
+    );
+  });
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -243,22 +306,54 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
 
   const handleRateCoffee = async (entry: CommunityCatalogEntry) => {
     if (!supabase) return;
-    const draft = ratingDrafts[entry.id];
-    const rating = Number(draft?.rating);
-    if (!draft || !Number.isFinite(rating) || rating < 1 || rating > 5) {
-      setErrorMessage('Choose a rating between 1 and 5.');
+    if (!user || !isCommunityBeanAdded(entry, coffees)) {
+      setErrorMessage('Add this coffee to your beans before rating it.');
       return;
     }
+    const draft = ratingDrafts[entry.id];
+    const myRating = myRatings[entry.id];
+    const rating = draft?.rating ?? myRating?.rating ?? null;
+    if (
+      rating === null ||
+      !Number.isFinite(rating) ||
+      !Number.isInteger(rating) ||
+      rating < COMMUNITY_RATING_MIN ||
+      rating > COMMUNITY_RATING_MAX
+    ) {
+      setErrorMessage(`Choose a rating between ${COMMUNITY_RATING_MIN} and ${COMMUNITY_RATING_MAX}.`);
+      return;
+    }
+    const note = (draft?.note ?? myRating?.note ?? '').trim() || undefined;
     setIsSaving(true);
     setErrorMessage('');
     setStatusMessage('');
     try {
-      await submitCommunityCoffeeRating(supabase, entry.id, rating, draft.note.trim() || undefined);
+      await submitCommunityCoffeeRating(supabase, entry.id, rating, note);
       setStatusMessage('Your rating was submitted.');
-      setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: '', note: '' } }));
+      setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: null, note: '' } }));
       await refresh();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not submit the rating.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleAddCommunityBean = async (entry: CommunityCatalogEntry) => {
+    setIsSaving(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      if (isCommunityBeanAdded(entry, coffees)) {
+        setStatusMessage(`${getCatalogEntryLabel(entry)} is already in your beans.`);
+        return;
+      }
+      const bean = toLocalCoffeeBeanFromCommunity(entry, crypto.randomUUID(), new Date().toISOString());
+      await onSaveCoffee(bean);
+      setStatusMessage(`${bean.name} added to your beans.`);
+      window.dispatchEvent(new Event('coffee-journal-local-change'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not add this coffee to your beans.');
     } finally {
       setIsSaving(false);
     }
@@ -285,6 +380,7 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
               setTargetEntryId(undefined);
               setErrorMessage('');
               setStatusMessage('');
+              setQuery('');
             }}
           >
             {label}
@@ -379,9 +475,17 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
         <CommunityDiscussions user={user} />
       ) : tab === 'recipes' ? (
         <div>
+          <SearchFilter
+            label="Search community recipes"
+            placeholder="Search recipes..."
+            value={query}
+            onChange={setQuery}
+          />
           <section className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-In recipes ({DEFAULT_RECIPES.length})</h2>
-            {DEFAULT_RECIPES.map((recipe) => (
+            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-In recipes ({filteredBuiltInRecipes.length}{hasQuery ? ` / ${DEFAULT_RECIPES.length}` : ''})</h2>
+            {filteredBuiltInRecipes.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
+            ) : filteredBuiltInRecipes.map((recipe) => (
               <article className="recipe-list-item" key={recipe.id}>
                 <div>
                   <strong>{recipe.name}</strong>
@@ -397,13 +501,15 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
 
           {user && canSubmitRecipes && (
             <section className="card">
-              <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Submit your recipes ({localCustomRecipes.length})</h2>
+              <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Submit your recipes ({filteredLocalCustomRecipes.length}{hasQuery ? ` / ${localCustomRecipes.length}` : ''})</h2>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: 0 }}>
                 Your own recipes appear in community recipes after admin approval.
               </p>
               {localCustomRecipes.length === 0 ? (
                 <p style={{ color: 'var(--text-muted)' }}>You have not added any recipes yet. Add one in the Recipes tab first.</p>
-              ) : localCustomRecipes.map((recipe) => (
+              ) : filteredLocalCustomRecipes.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
+              ) : filteredLocalCustomRecipes.map((recipe) => (
                 <article className="recipe-list-item" key={recipe.id}>
                   <div>
                     <strong>{recipe.name}</strong>
@@ -425,10 +531,12 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
           )}
 
           <section className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community recipes ({communityRecipes.length})</h2>
+            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community recipes ({filteredCommunityRecipes.length}{hasQuery ? ` / ${communityRecipes.length}` : ''})</h2>
             {isLoading ? <p role="status">Loading catalog…</p> : communityRecipes.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>No community recipes have been approved yet.</p>
-            ) : communityRecipes.map((recipe) => (
+            ) : filteredCommunityRecipes.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
+            ) : filteredCommunityRecipes.map((recipe) => (
               <article className="recipe-list-item" key={recipe.id}>
                 <div>
                   <strong>{recipe.name}</strong>
@@ -445,11 +553,21 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
       ) : (
         <section className="card">
           <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>
-            {tab === 'beans' ? 'Community beans' : 'Community grinders'} ({visibleEntries.length})
+            {tab === 'beans' ? 'Community beans' : 'Community grinders'} ({filteredVisibleEntries.length}{hasQuery ? ` / ${visibleEntries.length}` : ''})
           </h2>
+          <SearchFilter
+            label={tab === 'beans' ? 'Search community beans' : 'Search community grinders'}
+            placeholder={tab === 'beans' ? 'Search beans...' : 'Search grinders...'}
+            value={query}
+            onChange={setQuery}
+            resultCount={filteredVisibleEntries.length}
+            totalCount={visibleEntries.length}
+          />
           {isLoading ? <p role="status">Loading catalog…</p> : visibleEntries.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>No community entries have been approved yet.</p>
-          ) : visibleEntries.map((entry) => (
+          ) : filteredVisibleEntries.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No matching entries.</p>
+          ) : filteredVisibleEntries.map((entry) => (
             <article className="recipe-list-item" key={entry.id}>
               <div>
                 <strong>{getCatalogEntryLabel(entry)}</strong>
@@ -485,35 +603,89 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
                   <Pencil size={16} />
                 </button>
               )}
-              {entry.kind === 'coffee_bean' && coffeeAverages[entry.id] ? (
+              {entry.kind === 'coffee_bean' && (
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: '0.35rem' }}>
-                  Average rating: {coffeeAverages[entry.id]}/5
-                </div>
-              ) : null}
-              {user && entry.kind === 'coffee_bean' && (
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.35rem' }}>
-                  <input
-                    className="input-field"
-                    type="number"
-                    min={1}
-                    max={5}
-                    step={1}
-                    value={ratingDrafts[entry.id]?.rating ?? ''}
-                    onChange={(event) => setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: event.target.value, note: current[entry.id]?.note ?? '' } }))}
-                    aria-label={`Rating for ${getCatalogEntryLabel(entry)}`}
-                  />
-                  <input
-                    className="input-field"
-                    value={ratingDrafts[entry.id]?.note ?? ''}
-                    onChange={(event) => setRatingDrafts((current) => ({ ...current, [entry.id]: { rating: current[entry.id]?.rating ?? '', note: event.target.value } }))}
-                    placeholder="Note (optional)"
-                    aria-label={`Rating note for ${getCatalogEntryLabel(entry)}`}
-                  />
-                  <button type="button" className="btn-secondary" disabled={isSaving} onClick={() => void handleRateCoffee(entry)}>
-                    Submit rating
-                  </button>
+                  {ratingCounts[entry.id] > 0
+                    ? `Average rating: ${coffeeAverages[entry.id].toFixed(1)}/${COMMUNITY_RATING_MAX} (${ratingCounts[entry.id]})`
+                    : `No ratings yet. Be the first to rate it on a ${COMMUNITY_RATING_MIN}–${COMMUNITY_RATING_MAX} scale.`}
                 </div>
               )}
+              {entry.kind === 'coffee_bean' && (() => {
+                const canRate = !!user && isCommunityBeanAdded(entry, coffees);
+                const draft = ratingDrafts[entry.id];
+                const myRating = myRatings[entry.id];
+                const selectedRating = draft?.rating ?? myRating?.rating ?? null;
+                const noteValue = draft?.note ?? myRating?.note ?? '';
+                const setDraft = (next: { rating?: number | null; note?: string }) =>
+                  setRatingDrafts((current) => ({
+                    ...current,
+                    [entry.id]: {
+                      rating: next.rating !== undefined ? next.rating : (current[entry.id]?.rating ?? myRating?.rating ?? null),
+                      note: next.note !== undefined ? next.note : (current[entry.id]?.note ?? myRating?.note ?? ''),
+                    },
+                  }));
+                const alreadyAdded = isCommunityBeanAdded(entry, coffees);
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.45rem' }}>
+                    {!alreadyAdded ? (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={isSaving}
+                        onClick={() => void handleAddCommunityBean(entry)}
+                        aria-label={`Add ${getCatalogEntryLabel(entry)} to my beans`}
+                        style={{ alignSelf: 'flex-start' }}
+                      >
+                        Add to my beans
+                      </button>
+                    ) : (
+                      <span className="badge" style={{ alignSelf: 'flex-start' }}>In your beans</span>
+                    )}
+                    {!user ? (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+                        Sign in and add this coffee to your beans to rate it.
+                      </div>
+                    ) : !canRate ? (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+                        Add this coffee to your beans to rate it.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.15rem' }}>
+                        <Score10Picker
+                          label={`Rating for ${getCatalogEntryLabel(entry)} (${COMMUNITY_RATING_MIN}–${COMMUNITY_RATING_MAX})`}
+                          value={selectedRating}
+                          onChange={(value) => setDraft({ rating: value })}
+                          disabled={isSaving}
+                        />
+                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            className="input-field"
+                            style={{ flex: '1 1 12rem' }}
+                            value={noteValue}
+                            onChange={(event) => setDraft({ note: event.target.value })}
+                            placeholder="Note (optional)"
+                            aria-label={`Rating note for ${getCatalogEntryLabel(entry)}`}
+                          />
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            disabled={isSaving || selectedRating === null}
+                            onClick={() => void handleRateCoffee(entry)}
+                          >
+                            {myRating ? 'Update rating' : 'Submit rating'}
+                          </button>
+                        </div>
+                        {myRating && (
+                          <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                            Your rating: {myRating.rating}/{COMMUNITY_RATING_MAX}
+                            {draft && (draft.rating !== null || draft.note !== '') ? ' · unsaved changes' : ''}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </article>
           ))}
         </section>
@@ -521,10 +693,12 @@ export function CommunityCatalogView({ user, recipes, canSubmitRecipes, onSubmit
 
       {user && tab !== 'discussions' && (
         <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>My submissions ({submissions.length})</h2>
+          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>My submissions ({filteredSubmissions.length}{hasQuery ? ` / ${submissions.length}` : ''})</h2>
           {submissions.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>You have not submitted any entries.</p>
-          ) : submissions.map((submission) => (
+          ) : filteredSubmissions.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No matching submissions.</p>
+          ) : filteredSubmissions.map((submission) => (
             <article className="recipe-list-item" key={submission.id}>
               <div>
                 <strong>{getCatalogEntryLabel({

@@ -3,6 +3,8 @@ import { Pencil, Plus, Save, Send, X } from 'lucide-react';
 import type { BrewMethodId, BrewRecipe, BrewStep } from '../../domain/types';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import type { SharedBrewMethod } from '../../domain/communityCatalog';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface RecipesViewProps {
   recipes: BrewRecipe[];
@@ -67,6 +69,7 @@ export function RecipesView({
   const [expandedCommunityId, setExpandedCommunityId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState('');
   const [actionError, setActionError] = useState('');
+  const [recipeQuery, setRecipeQuery] = useState('');
 
   const resetForm = () => {
     setEditingRecipeId(null);
@@ -177,6 +180,23 @@ export function RecipesView({
   const builtInRecipes = recipes.filter((recipe) => recipe.isBuiltIn);
   const customRecipes = recipes.filter((recipe) => !recipe.isBuiltIn);
 
+  const methodName = (id: string): string => brewMethods.find((item) => item.id === id)?.name ?? id;
+  const matchesRecipe = (recipe: BrewRecipe): boolean =>
+    matchesQuery(
+      recipeQuery,
+      recipe.name,
+      recipe.author,
+      recipe.method,
+      methodName(recipe.method),
+      `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`,
+      recipe.waterTempC,
+      recipe.steps.map((step) => [step.label, step.tip].filter(Boolean).join(' ')).join(' ')
+    );
+
+  const filteredCustomRecipes = customRecipes.filter(matchesRecipe);
+  const filteredCommunityRecipes = communityRecipes.filter(matchesRecipe);
+  const filteredBuiltInRecipes = builtInRecipes.filter(matchesRecipe);
+
   const handleSubmitToCommunity = async (recipe: BrewRecipe) => {
     if (!onSubmitToCommunity) return;
     setSubmittingRecipeId(recipe.id);
@@ -216,6 +236,13 @@ export function RecipesView({
       <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Recipes</h1>
       {actionMessage && <p role="status" style={{ color: 'var(--accent)' }}>{actionMessage}</p>}
       {actionError && <p role="alert" style={{ color: 'var(--primary)' }}>{actionError}</p>}
+
+      <SearchFilter
+        label="Search recipes"
+        placeholder="Search recipes..."
+        value={recipeQuery}
+        onChange={setRecipeQuery}
+      />
 
       <form className="card" onSubmit={(event) => void handleSubmit(event)}>
         <div style={{ fontWeight: 700, marginBottom: '0.75rem' }}>
@@ -306,10 +333,12 @@ export function RecipesView({
       </form>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Your Recipes ({customRecipes.length})</h2>
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Your Recipes ({filteredCustomRecipes.length}{recipeQuery.trim() ? ` / ${customRecipes.length}` : ''})</h2>
         {customRecipes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No custom recipes yet.</p>
-        ) : customRecipes.map((recipe) => (
+        ) : filteredCustomRecipes.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
+        ) : filteredCustomRecipes.map((recipe) => (
           <article className="recipe-list-item" key={recipe.id}>
             <div>
               <strong>{recipe.name}</strong>
@@ -339,10 +368,12 @@ export function RecipesView({
       </section>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community Recipes ({communityRecipes.length})</h2>
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community Recipes ({filteredCommunityRecipes.length}{recipeQuery.trim() ? ` / ${communityRecipes.length}` : ''})</h2>
         {communityRecipes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No community recipes yet.</p>
-        ) : communityRecipes.map((recipe) => (
+        ) : filteredCommunityRecipes.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
+        ) : filteredCommunityRecipes.map((recipe) => (
           <article className="recipe-list-item" key={recipe.id}>
             <div>
               <strong>{recipe.name}</strong>
@@ -394,8 +425,10 @@ export function RecipesView({
       </section>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-in Recipes ({builtInRecipes.length})</h2>
-        {builtInRecipes.map((recipe) => (
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-in Recipes ({filteredBuiltInRecipes.length}{recipeQuery.trim() ? ` / ${builtInRecipes.length}` : ''})</h2>
+        {filteredBuiltInRecipes.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
+        ) : filteredBuiltInRecipes.map((recipe) => (
           <article className="recipe-list-item" key={recipe.id}>
             <div>
               <strong>{recipe.name}</strong>

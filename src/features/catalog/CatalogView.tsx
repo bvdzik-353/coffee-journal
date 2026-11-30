@@ -10,6 +10,8 @@ import type { CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
 import type { SharedGrinder } from '../../domain/communityCatalog';
 import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
 import { ComboboxInput } from '../../ui/ComboboxInput';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface CatalogViewProps {
   view: 'beans' | 'grinders';
@@ -144,6 +146,9 @@ function CatalogView({
   const [grinderModel, setGrinderModel] = useState('');
   const [grinderType, setGrinderType] = useState<'hand' | 'electric'>('hand');
 
+  const [beanQuery, setBeanQuery] = useState('');
+  const [grinderQuery, setGrinderQuery] = useState('');
+
   const [communityGrinderQuery, setCommunityGrinderQuery] = useState('');
   const [selectedCommunityGrinderId, setSelectedCommunityGrinderId] = useState('');
   const [isCommunityDropdownOpen, setIsCommunityDropdownOpen] = useState(false);
@@ -188,6 +193,23 @@ function CatalogView({
     ['-'],
     coffees.map((coffee) => coffee.region)
   );
+
+  const filteredBeans = coffees.filter((bean) =>
+    matchesQuery(
+      beanQuery,
+      bean.name,
+      bean.roaster,
+      bean.roastLevel ? formatRoastLevel(bean.roastLevel) : undefined,
+      bean.country,
+      bean.region,
+      bean.process,
+      bean.variety,
+      bean.personalNotes,
+      bean.tastingNotes.join(' ')
+    )
+  );
+
+  const filteredGrinders = grinders.filter((g) => matchesQuery(grinderQuery, g.name, g.brand, g.model, g.type));
 
   const handleAddGrinder = async (e: FormEvent) => {
     e.preventDefault();
@@ -581,11 +603,21 @@ function CatalogView({
       </form>
 
       <div className="card">
-        <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Saved Beans ({coffees.length})</div>
+        <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Saved Beans ({filteredBeans.length}{beanQuery.trim() ? ` / ${coffees.length}` : ''})</div>
+        <SearchFilter
+          label="Search beans"
+          placeholder="Search beans..."
+          value={beanQuery}
+          onChange={setBeanQuery}
+          resultCount={filteredBeans.length}
+          totalCount={coffees.length}
+        />
         {coffees.length === 0 ? (
           <div style={{ color: 'var(--text-muted)' }}>No coffee beans saved yet.</div>
+        ) : filteredBeans.length === 0 ? (
+          <div style={{ color: 'var(--text-muted)' }}>No beans match your search.</div>
         ) : (
-          coffees.map((bean) => {
+          filteredBeans.map((bean) => {
             const safeUrl = getSafeHttpUrl(bean.sourceUrl);
             return (
               <div
@@ -760,7 +792,15 @@ function CatalogView({
           )}
 
           <div className="card">
-            <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Your Grinders ({grinders.length})</div>
+            <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Your Grinders ({filteredGrinders.length}{grinderQuery.trim() ? ` / ${grinders.length}` : ''})</div>
+            <SearchFilter
+              label="Search grinders"
+              placeholder="Search grinders..."
+              value={grinderQuery}
+              onChange={setGrinderQuery}
+              resultCount={filteredGrinders.length}
+              totalCount={grinders.length}
+            />
             {grinderActionMessage && (
               <div role="status" style={{ fontSize: '0.88rem', color: 'var(--accent)', marginBottom: '0.5rem' }}>
                 {grinderActionMessage}
@@ -771,8 +811,10 @@ function CatalogView({
             )}
             {grinders.length === 0 ? (
               <div style={{ color: 'var(--text-muted)' }}>No grinders saved yet.</div>
+            ) : filteredGrinders.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)' }}>No grinders match your search.</div>
             ) : (
-              grinders.map((g) => {
+              filteredGrinders.map((g) => {
                 const inCommunity = sharedGrinders.some((shared) => grindersMatch(g, shared));
                 const isSubmitting = submittingGrinderId === g.id;
                 const isSubmitted = submittedGrinderIds.includes(g.id);

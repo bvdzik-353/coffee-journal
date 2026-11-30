@@ -10,6 +10,8 @@ import {
 } from '../../storage/cloudSync';
 import { getMigrationComplete, setMigrationComplete } from '../../storage/indexedDbRepository';
 import { supabase } from '../../storage/supabaseClient';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface CloudSyncPanelProps {
   user: User | null;
@@ -35,8 +37,13 @@ export function CloudSyncPanel({
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [conflictQuery, setConflictQuery] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
+
+  const filteredConflicts = conflicts.filter((conflict) =>
+    matchesQuery(conflictQuery, conflict.key, conflict.recordType, conflict.recordId)
+  );
   const syncInProgressRef = useRef(false);
 
   const runSync = useCallback(async (resolution?: 'local' | 'remote') => {
@@ -196,8 +203,18 @@ export function CloudSyncPanel({
               Keep account versions
             </button>
           </div>
+          <SearchFilter
+            label="Search conflicts"
+            placeholder="Search conflicts..."
+            value={conflictQuery}
+            onChange={setConflictQuery}
+            resultCount={filteredConflicts.length}
+            totalCount={conflicts.length}
+          />
           <ul>
-            {conflicts.map((conflict) => (
+            {filteredConflicts.length === 0 ? (
+              <li style={{ color: 'var(--text-muted)' }}>No matching conflicts.</li>
+            ) : filteredConflicts.map((conflict) => (
               <li key={conflict.key}>{conflict.recordType}: {conflict.recordId}</li>
             ))}
           </ul>

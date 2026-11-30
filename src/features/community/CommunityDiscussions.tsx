@@ -11,6 +11,8 @@ import {
   getDiscussions,
 } from '../../storage/communityCatalogRepository';
 import { supabase } from '../../storage/supabaseClient';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface CommunityDiscussionsProps {
   user: User | null;
@@ -32,6 +34,7 @@ export function CommunityDiscussions({ user }: CommunityDiscussionsProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [replyBody, setReplyBody] = useState('');
+  const [query, setQuery] = useState('');
 
   const refreshDiscussions = useCallback(async () => {
     const client = supabase;
@@ -70,6 +73,10 @@ export function CommunityDiscussions({ user }: CommunityDiscussionsProps) {
     setSelectedId(id);
     setReplies([]);
   };
+
+  const filteredDiscussions = discussions.filter((discussion) =>
+    matchesQuery(query, discussion.title, discussion.body)
+  );
 
   const notifyUpdated = () => window.dispatchEvent(new Event('coffee-journal-community-updated'));
 
@@ -189,10 +196,20 @@ export function CommunityDiscussions({ user }: CommunityDiscussionsProps) {
       )}
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Discussions ({discussions.length})</h2>
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Discussions ({filteredDiscussions.length}{query.trim() ? ` / ${discussions.length}` : ''})</h2>
+        <SearchFilter
+          label="Search discussions"
+          placeholder="Search topics..."
+          value={query}
+          onChange={setQuery}
+          resultCount={filteredDiscussions.length}
+          totalCount={discussions.length}
+        />
         {isLoading ? <p role="status">Loading discussions…</p> : discussions.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No discussions yet.</p>
-        ) : discussions.map((discussion) => (
+        ) : filteredDiscussions.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No matching discussions.</p>
+        ) : filteredDiscussions.map((discussion) => (
           <article className="recipe-list-item" key={discussion.id}>
             <div>
               <strong>{discussion.title}</strong>

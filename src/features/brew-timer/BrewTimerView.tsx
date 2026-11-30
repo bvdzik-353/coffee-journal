@@ -17,6 +17,7 @@ import { elapsedSecondsSince } from '../../domain/timer';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
 import type { SharedGrinder } from '../../domain/communityCatalog';
 import { BrewStepsPanel } from './BrewStepsPanel';
+import { SearchableSelect, type SearchableSelectOption } from '../../ui/SearchableSelect';
 
 interface BrewTimerViewProps {
   recipes: BrewRecipe[];
@@ -265,67 +266,70 @@ export function BrewTimerView({
       ? brewState.currentStepIndex
       : undefined;
 
+  const recipeOptions: SearchableSelectOption[] = orderedRecipes.map((r) => ({
+    id: r.id,
+    label: `${r.name}${r.author ? ` (${r.author})` : ''}`,
+    keywords: [r.method, r.author ?? ''].filter(Boolean),
+  }));
+
+  const coffeeOptions: SearchableSelectOption[] = coffees.map((c) => ({
+    id: c.id,
+    label: `${c.name} ${c.roaster ? `(${c.roaster})` : ''}`.trim(),
+    keywords: [c.roaster ?? '', c.country ?? '', c.region ?? '', c.variety ?? '', c.process ?? '', c.tastingNotes.join(' ')].filter(Boolean),
+  }));
+
+  const grinderOptions: SearchableSelectOption[] = grinders.map((grinder) => ({
+    id: `saved:${grinder.id}`,
+    label: getGrinderDisplayName(grinder),
+    keywords: [grinder.brand ?? '', grinder.model ?? '', grinder.type, grinder.name].filter(Boolean),
+  }));
+
   if (stage === 'setup') {
     return (
       <div>
         <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Brew Setup</h1>
 
         <div className="card">
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.75rem' }}>
-            Recipe
-            <select
-              className="input-field"
+          <div style={{ marginBottom: '0.75rem' }}>
+            <SearchableSelect
+              label="Recipe"
               value={selectedRecipe.id}
-              onChange={(e) => handleSelectRecipe(e.target.value)}
-            >
-              {orderedRecipes.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}{r.author ? ` (${r.author})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={recipeOptions}
+              onChange={(id) => handleSelectRecipe(id)}
+              placeholder="Search recipes..."
+            />
+          </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
-            <label style={{ fontWeight: 600 }}>
-              Coffee Bean (optional)
-              <select
-                className="input-field"
+            <div style={{ fontWeight: 600 }}>
+              <SearchableSelect
+                label="Coffee Bean (optional)"
                 value={selectedCoffeeId}
-                onChange={(e) => {
-                  setSelectedCoffeeId(e.target.value);
+                options={coffeeOptions}
+                onChange={(id) => {
+                  setSelectedCoffeeId(id);
                   setSavedNotice(false);
                 }}
-              >
-                <option value="">— None selected —</option>
-                {coffees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.roaster ? `(${c.roaster})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+                placeholder="Search beans..."
+                noneLabel="— None selected —"
+              />
+            </div>
 
-            <label style={{ fontWeight: 600, display: 'block', marginBottom: '0.75rem' }}>
-              Grinder (optional)
-              <select
-                className="input-field"
+            <div style={{ fontWeight: 600, marginBottom: '0.75rem' }}>
+              <SearchableSelect
+                label="Grinder (optional)"
                 value={selectedGrinderOption.startsWith('saved:') ? selectedGrinderOption : ''}
-                onChange={(e) => {
-                  setSelectedGrinderOption(e.target.value);
+                options={grinderOptions}
+                onChange={(id) => {
+                  setSelectedGrinderOption(id);
                   setGrindSetting('');
                   setGrindSettingError('');
                   setSavedNotice(false);
                 }}
-              >
-                <option value="">— None selected —</option>
-                {grinders.map((grinder) => (
-                  <option key={grinder.id} value={`saved:${grinder.id}`}>
-                    {getGrinderDisplayName(grinder)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                placeholder="Search grinders..."
+                noneLabel="— None selected —"
+              />
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>

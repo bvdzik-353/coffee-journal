@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   formatRoastLevel,
   getCoffeeBeanCommunityMissingFields,
+  isCommunityBeanAdded,
   toCommunityCoffeeBeanPayload,
+  toLocalCoffeeBeanFromCommunity,
 } from './coffeeBean';
 import type { CoffeeBean } from './types';
+import type { CommunityCatalogEntry } from './communityCatalog';
 
 const completeBean: CoffeeBean = {
   id: 'bean-1',
@@ -98,5 +101,76 @@ describe('formatRoastLevel', () => {
   it('returns a readable label', () => {
     expect(formatRoastLevel('medium-light')).toBe('Medium-Light');
     expect(formatRoastLevel(undefined)).toBeUndefined();
+  });
+});
+
+const communityBeanEntry: CommunityCatalogEntry = {
+  id: 'community-bean-1',
+  kind: 'coffee_bean',
+  payload: {
+    name: 'Ethiopia Guji',
+    roaster: 'Sey Coffee',
+    roast_level: 'light',
+    process: 'Washed',
+    variety: '74110',
+    country: 'Ethiopia',
+    region: 'Guji',
+    tasting_notes: ['jasmine', 'peach', '', 42],
+    source_url: 'https://example.com/coffee',
+    personal_notes: 'should not be copied',
+  },
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
+describe('toLocalCoffeeBeanFromCommunity', () => {
+  it('maps a community entry to a local bean copy', () => {
+    const bean = toLocalCoffeeBeanFromCommunity(communityBeanEntry, 'new-id', '2026-02-02T00:00:00.000Z');
+
+    expect(bean).toMatchObject({
+      id: 'new-id',
+      name: 'Ethiopia Guji',
+      roaster: 'Sey Coffee',
+      roastLevel: 'light',
+      process: 'Washed',
+      variety: '74110',
+      country: 'Ethiopia',
+      region: 'Guji',
+      tastingNotes: ['jasmine', 'peach'],
+      sourceUrl: 'https://example.com/coffee',
+      communityEntryId: 'community-bean-1',
+      createdAt: '2026-02-02T00:00:00.000Z',
+    });
+  });
+
+  it('does not carry over personal notes and drops invalid values', () => {
+    const bean = toLocalCoffeeBeanFromCommunity(
+      { ...communityBeanEntry, payload: { name: 'X', roast_level: 'super-dark', tasting_notes: 'nope' } },
+      'id',
+      '2026-02-02T00:00:00.000Z'
+    );
+
+    expect(bean.personalNotes).toBeUndefined();
+    expect(bean.roastLevel).toBeUndefined();
+    expect(bean.tastingNotes).toEqual([]);
+    expect(bean.communityEntryId).toBe('community-bean-1');
+  });
+});
+
+describe('isCommunityBeanAdded', () => {
+  it('matches an explicit community copy by communityEntryId', () => {
+    const local: CoffeeBean = { ...completeBean, name: 'Anything', roaster: undefined, communityEntryId: 'community-bean-1' };
+    expect(isCommunityBeanAdded(communityBeanEntry, [local])).toBe(true);
+  });
+
+  it('falls back to matching name + roaster case-insensitively', () => {
+    const local: CoffeeBean = { ...completeBean, name: '  ethiopia guji ', roaster: 'sey coffee' };
+    expect(isCommunityBeanAdded(communityBeanEntry, [local])).toBe(true);
+  });
+
+  it('does not match different coffees', () => {
+    const different: CoffeeBean = { ...completeBean, name: 'Kenya AA', roaster: 'Onyx' };
+    expect(isCommunityBeanAdded(communityBeanEntry, [different])).toBe(false);
+    expect(isCommunityBeanAdded(communityBeanEntry, [])).toBe(false);
   });
 });

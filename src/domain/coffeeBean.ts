@@ -1,4 +1,5 @@
 import type { CoffeeBean, RoastLevel } from './types';
+import type { CommunityCatalogEntry } from './communityCatalog';
 
 export const ROAST_LEVEL_OPTIONS: ReadonlyArray<{ value: RoastLevel; label: string }> = [
   { value: 'light', label: 'Light' },
@@ -50,4 +51,67 @@ export function toCommunityCoffeeBeanPayload(bean: CoffeeBean): Record<string, u
     tasting_notes: bean.tastingNotes.map((note) => note.trim()).filter(Boolean),
     source_url: bean.sourceUrl?.trim() || undefined,
   };
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function toRoastLevel(value: unknown): RoastLevel | undefined {
+  return ROAST_LEVEL_OPTIONS.some((option) => option.value === value) ? (value as RoastLevel) : undefined;
+}
+
+/**
+ * Builds a local CoffeeBean copy from an approved community `coffee_bean`
+ * catalog entry. A fresh id is supplied by the caller; personal notes are
+ * never carried over; `communityEntryId` records where the copy came from.
+ */
+export function toLocalCoffeeBeanFromCommunity(
+  entry: CommunityCatalogEntry,
+  id: string,
+  createdAt: string
+): CoffeeBean {
+  const payload = entry.payload;
+  const name = optionalString(payload.name) ?? '';
+  const rawTastingNotes = Array.isArray(payload.tasting_notes) ? payload.tasting_notes : [];
+  const tastingNotes = rawTastingNotes
+    .filter((note): note is string => typeof note === 'string')
+    .map((note) => note.trim())
+    .filter(Boolean);
+
+  return {
+    id,
+    name,
+    roaster: optionalString(payload.roaster),
+    roastLevel: toRoastLevel(payload.roast_level),
+    process: optionalString(payload.process),
+    variety: optionalString(payload.variety),
+    country: optionalString(payload.country),
+    region: optionalString(payload.region),
+    sourceUrl: optionalString(payload.source_url),
+    tastingNotes,
+    communityEntryId: entry.id,
+    createdAt,
+  };
+}
+
+function normalized(value: string | undefined): string {
+  return (value ?? '').trim().toLowerCase();
+}
+
+/** True when a local bean and a community bean entry look like the same coffee (name + roaster). */
+export function communityEntryMatchesBean(entry: CommunityCatalogEntry, bean: CoffeeBean): boolean {
+  const name = typeof entry.payload.name === 'string' ? normalized(entry.payload.name) : '';
+  if (!name) return false;
+  if (normalized(bean.name) !== name) return false;
+  const entryRoaster = typeof entry.payload.roaster === 'string' ? normalized(entry.payload.roaster) : '';
+  return normalized(bean.roaster) === entryRoaster;
+}
+
+/**
+ * True when the user has this community coffee in their own beans: either an
+ * explicit copy (`communityEntryId`) or a matching locally saved bean.
+ */
+export function isCommunityBeanAdded(entry: CommunityCatalogEntry, coffees: CoffeeBean[]): boolean {
+  return coffees.some((bean) => bean.communityEntryId === entry.id || communityEntryMatchesBean(entry, bean));
 }

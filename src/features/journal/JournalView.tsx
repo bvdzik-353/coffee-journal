@@ -1,8 +1,10 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../../domain/types';
 import type { SharedCoffeeBean } from '../../domain/communityCatalog';
 import { getGrinderDisplayName, GRINDER_PRESETS } from '../../domain/grinders';
+import { SearchFilter } from '../../ui/SearchFilter';
+import { matchesQuery } from '../../domain/textSearch';
 
 interface JournalViewProps {
   brews: BrewLogEntry[];
@@ -22,10 +24,36 @@ export function JournalView({
   sharedRecipes = [],
 }: JournalViewProps) {
   const parentRef = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState('');
+
+  const findRecipe = (brew: BrewLogEntry): BrewRecipe | undefined =>
+    recipes.find((r) => r.id === brew.recipeId) ?? sharedRecipes.find((r) => r.id === brew.recipeId);
+  const findBeanName = (brew: BrewLogEntry): string | undefined =>
+    coffees.find((c) => c.id === brew.coffeeId)?.name ??
+    sharedBeans.find((item) => item.id === brew.communityBeanId)?.name;
+  const findGrinderName = (brew: BrewLogEntry): string | undefined => {
+    const grinder = grinders.find((g) => g.id === brew.grinderId);
+    const grinderPreset = GRINDER_PRESETS.find((preset) => preset.id === brew.grinderPresetId);
+    return (grinder && getGrinderDisplayName(grinder)) ?? (grinderPreset && getGrinderDisplayName(grinderPreset)) ?? brew.grinderName;
+  };
+
+  const visibleBrews = brews.filter((brew) =>
+    matchesQuery(
+      query,
+      findBeanName(brew),
+      findRecipe(brew)?.name,
+      findGrinderName(brew),
+      brew.grindSettingNote,
+      brew.grindSetting,
+      brew.createdAt,
+      new Date(brew.createdAt).toLocaleString('en-US'),
+      `${brew.coffeeGrams} g / ${brew.waterGrams} g`
+    )
+  );
 
   // eslint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
-    count: brews.length,
+    count: visibleBrews.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 96,
     overscan: 6,
@@ -45,63 +73,69 @@ export function JournalView({
   return (
     <div>
       <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Brew Journal</h1>
-      <div
-        ref={parentRef}
-        style={{ height: '70vh', overflow: 'auto', position: 'relative' }}
-      >
+      <SearchFilter
+        label="Search brews"
+        placeholder="Search brews..."
+        value={query}
+        onChange={setQuery}
+        resultCount={visibleBrews.length}
+        totalCount={brews.length}
+      />
+      {visibleBrews.length === 0 ? (
+        <div className="card" style={{ color: 'var(--text-muted)' }}>No brews match your search.</div>
+      ) : (
         <div
-          style={{
-            height: `${virtualizer.getTotalSize()}px`,
-            width: '100%',
-            position: 'relative',
-          }}
+          ref={parentRef}
+          style={{ height: '70vh', overflow: 'auto', position: 'relative' }}
         >
-          {virtualizer.getVirtualItems().map((virtualRow) => {
-            const brew = brews[virtualRow.index];
-            const recipe = recipes.find((r) => r.id === brew.recipeId) ?? sharedRecipes.find((r) => r.id === brew.recipeId);
-            const bean = coffees.find((c) => c.id === brew.coffeeId);
-            const sharedBean = sharedBeans.find((item) => item.id === brew.communityBeanId);
-            const grinder = grinders.find((g) => g.id === brew.grinderId);
-            const grinderPreset = GRINDER_PRESETS.find((preset) => preset.id === brew.grinderPresetId);
-            const grinderName =
-              (grinder && getGrinderDisplayName(grinder)) ??
-              (grinderPreset && getGrinderDisplayName(grinderPreset)) ??
-              brew.grinderName;
-            return (
-              <div
-                key={brew.id}
-                data-index={virtualRow.index}
-                ref={virtualizer.measureElement}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `translateY(${virtualRow.start}px)`,
-                  paddingBottom: '0.75rem',
-                }}
-              >
-                <div className="card" style={{ marginBottom: 0 }}>
-                  <div style={{ fontWeight: 700 }}>
-                    {bean?.name ?? sharedBean?.name ?? recipe?.name ?? 'Custom Brew'} — {brew.coffeeGrams} g / {brew.waterGrams} g
-                  </div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                    {new Date(brew.createdAt).toLocaleString('en-US')}
-                    {recipe ? ` • ${recipe.name}` : ''}
-                    {grinderName ? ` • ${grinderName}` : ''}
-                    {brew.grindSetting !== undefined
-                      ? ` (${brew.grindSetting})`
-                      : brew.grindSettingNote
-                        ? ` (${brew.grindSettingNote})`
-                        : ''}
-                    {brew.totalTimeSec ? ` • ${brew.totalTimeSec}s` : ''}
+          <div
+            style={{
+              height: `${virtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {virtualizer.getVirtualItems().map((virtualRow) => {
+              const brew = visibleBrews[virtualRow.index];
+              const recipe = findRecipe(brew);
+              const beanName = findBeanName(brew);
+              const grinderName = findGrinderName(brew);
+              return (
+                <div
+                  key={brew.id}
+                  data-index={virtualRow.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualRow.start}px)`,
+                    paddingBottom: '0.75rem',
+                  }}
+                >
+                  <div className="card" style={{ marginBottom: 0 }}>
+                    <div style={{ fontWeight: 700 }}>
+                      {beanName ?? recipe?.name ?? 'Custom Brew'} — {brew.coffeeGrams} g / {brew.waterGrams} g
+                    </div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                      {new Date(brew.createdAt).toLocaleString('en-US')}
+                      {recipe ? ` • ${recipe.name}` : ''}
+                      {grinderName ? ` • ${grinderName}` : ''}
+                      {brew.grindSetting !== undefined
+                        ? ` (${brew.grindSetting})`
+                        : brew.grindSettingNote
+                          ? ` (${brew.grindSettingNote})`
+                          : ''}
+                      {brew.totalTimeSec ? ` • ${brew.totalTimeSec}s` : ''}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

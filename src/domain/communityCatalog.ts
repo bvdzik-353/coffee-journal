@@ -4,6 +4,10 @@ import type { BrewRecipe, BrewStep } from './types';
 
 export type CommunityCatalogKind = 'grinder' | 'brew_method' | 'coffee_bean' | 'recipe';
 
+/** Community coffee ratings use a 1..10 scale. */
+export const COMMUNITY_RATING_MIN = 1;
+export const COMMUNITY_RATING_MAX = 10;
+
 export interface CommunityCatalogEntry {
   id: string;
   kind: CommunityCatalogKind;

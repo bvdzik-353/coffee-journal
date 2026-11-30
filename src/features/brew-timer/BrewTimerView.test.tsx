@@ -26,16 +26,23 @@ function renderBrewView(recipes = [recipe]) {
 }
 
 describe('BrewTimerView flow', () => {
-  it('lists built-in recipes in the canonical order and preselects the first one', () => {
+  it('lists built-in recipes in the canonical order and preselects the first one', async () => {
+    // Recipe picker is a searchable combobox (not a <select>): options render
+    // when opened; a selected option shows a "✓" marker.
+    const user = userEvent.setup();
     renderBrewView([...DEFAULT_RECIPES].reverse());
 
-    const select = screen.getByLabelText('Recipe') as HTMLSelectElement;
-    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(
+    const input = screen.getByLabelText('Recipe') as HTMLInputElement;
+    const first = DEFAULT_RECIPES[0];
+    expect(input.value).toBe(first.author ? `${first.name} (${first.author})` : first.name);
+
+    await user.click(input);
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => (option.textContent ?? '').replace(/\s*✓$/, ''))).toEqual(
       DEFAULT_RECIPES.map((item) =>
         item.author ? `${item.name} (${item.author})` : item.name
       )
     );
-    expect(select.value).toBe(DEFAULT_RECIPES[0].id);
   });
   it('starts on the setup screen and moves to the timer with Next', async () => {
     const user = userEvent.setup();

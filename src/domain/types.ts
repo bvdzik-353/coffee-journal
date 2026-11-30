@@ -51,6 +51,8 @@ export interface CoffeeBean {
   sourceUrl?: string;
   /** Private notes; never included in community submissions. */
   personalNotes?: string;
+  /** When set, this local bean is a copy added from a community catalog entry with this id. */
+  communityEntryId?: string;
   createdAt: string;
 }
 

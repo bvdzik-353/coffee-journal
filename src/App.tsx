@@ -275,8 +275,10 @@ export function App() {
         <CommunityCatalogView
           user={authUser}
           recipes={recipes}
+          coffees={coffees}
           canSubmitRecipes={isCloudConfigured && !!authUser}
           onSubmitRecipeToCommunity={handleSubmitRecipeToCommunity}
+          onSaveCoffee={handleSaveCoffee}
         />
       ) : activeTab === 'admin' && isAdmin ? (
         <AdminReviewView />

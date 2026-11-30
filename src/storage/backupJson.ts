@@ -112,6 +112,7 @@ function isCoffeeBean(value: unknown): value is CoffeeBean {
     isOptionalString(value.region) &&
     isOptionalString(value.sourceUrl) &&
     isOptionalString(value.personalNotes) &&
+    isOptionalString(value.communityEntryId) &&
     typeof value.createdAt === 'string'
   );
 }
