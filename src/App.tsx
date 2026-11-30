@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_BREW_METHODS } from './domain/brewMethods';
-import type { BrewRecipe, Grinder } from './domain/types';
+import { getCoffeeBeanCommunityMissingFields, toCommunityCoffeeBeanPayload } from './domain/coffeeBean';
+import type { BrewRecipe, CoffeeBean, Grinder } from './domain/types';
 import { useAppData } from './app/useAppData';
 import { useAuthSession } from './app/useAuthSession';
 import { useCommunityCatalog } from './app/useCommunityCatalog';
@@ -130,6 +131,19 @@ export function App() {
     });
   };
 
+  const handleSubmitCoffeeToCommunity = async (bean: CoffeeBean) => {
+    if (!supabase || !authUser) {
+      throw new Error('Sign in to submit coffee beans to the community.');
+    }
+    const missingFields = getCoffeeBeanCommunityMissingFields(bean);
+    if (missingFields.length > 0) {
+      throw new Error(
+        `This coffee needs the following before it can be submitted: ${missingFields.join(', ')}.`
+      );
+    }
+    await submitCommunityCatalogItem(supabase, 'coffee_bean', toCommunityCoffeeBeanPayload(bean));
+  };
+
 
   return (
     <>
@@ -187,17 +201,19 @@ export function App() {
         <BeansView
           coffees={coffees}
           grinders={grinders}
-          brewMethods={brewMethods}
+          isCloudConfigured={isCloudConfigured}
+          isSignedIn={!!authUser}
           onSaveCoffee={handleSaveCoffee}
           onDeleteCoffee={handleDeleteCoffee}
           onSaveGrinder={handleSaveGrinder}
           onDeleteGrinder={handleDeleteGrinder}
+          onSubmitCoffeeToCommunity={handleSubmitCoffeeToCommunity}
+          onRequestSignIn={() => selectTab('account')}
         />
       ) : activeTab === 'grinders' ? (
         <GrindersView
           coffees={coffees}
           grinders={grinders}
-          brewMethods={brewMethods}
           sharedGrinders={sharedGrinders}
           isCloudConfigured={isCloudConfigured}
           isSignedIn={!!authUser}

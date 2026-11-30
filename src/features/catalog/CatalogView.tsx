@@ -1,16 +1,20 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Cog, LogIn, Plus, Send, Trash2 } from 'lucide-react';
 import { getGrinderDisplayName } from '../../domain/grinders';
-import type { BrewMethodId, CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
-import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
-import type { SharedBrewMethod, SharedGrinder } from '../../domain/communityCatalog';
+import {
+  ROAST_LEVEL_OPTIONS,
+  formatRoastLevel,
+  getCoffeeBeanCommunityMissingFields,
+} from '../../domain/coffeeBean';
+import type { CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
+import type { SharedGrinder } from '../../domain/communityCatalog';
 import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
+import { ComboboxInput } from '../../ui/ComboboxInput';
 
 interface CatalogViewProps {
   view: 'beans' | 'grinders';
   coffees: CoffeeBean[];
   grinders: Grinder[];
-  brewMethods?: SharedBrewMethod[];
   sharedGrinders?: SharedGrinder[];
   isCloudConfigured?: boolean;
   isSignedIn?: boolean;
@@ -18,8 +22,94 @@ interface CatalogViewProps {
   onDeleteCoffee: (id: string) => Promise<void>;
   onSaveGrinder: (grinder: Grinder) => Promise<void>;
   onDeleteGrinder: (id: string) => Promise<void>;
+  onSubmitCoffeeToCommunity?: (bean: CoffeeBean) => Promise<void>;
   onSubmitGrinderToCommunity?: (grinder: Grinder) => Promise<void>;
   onRequestSignIn?: () => void;
+}
+
+const MIN_TASTING_NOTES = 2;
+const MAX_TASTING_NOTES = 5;
+
+const BASE_PROCESS_OPTIONS = [
+  '-',
+  'Washed',
+  'Natural',
+  'Honey',
+  'Anaerobic',
+  'Wet Hulled',
+  'Pulped Natural',
+  'Carbonic Maceration',
+];
+
+const BASE_VARIETY_OPTIONS = [
+  '-',
+  'Gesha',
+  'Bourbon',
+  'Typica',
+  'Caturra',
+  'Catuai',
+  'Pacamara',
+  'SL28',
+  'SL34',
+  '74110',
+  '74158',
+];
+
+const BASE_COUNTRY_OPTIONS = [
+  '-',
+  'Ethiopia',
+  'Kenya',
+  'Colombia',
+  'Brazil',
+  'Costa Rica',
+  'Guatemala',
+  'Honduras',
+  'El Salvador',
+  'Panama',
+  'Peru',
+  'Bolivia',
+  'Ecuador',
+  'Mexico',
+  'Rwanda',
+  'Burundi',
+  'Tanzania',
+  'Uganda',
+  'Indonesia',
+  'India',
+  'Yemen',
+  'Vietnam',
+];
+
+interface TastingNoteField {
+  id: string;
+  value: string;
+}
+
+function createTastingNote(): TastingNoteField {
+  return { id: crypto.randomUUID(), value: '' };
+}
+
+function createInitialTastingNotes(): TastingNoteField[] {
+  return [createTastingNote(), createTastingNote()];
+}
+
+function withSavedOptions(base: string[], saved: Array<string | undefined>): string[] {
+  const options = new Set(base);
+  for (const value of saved) {
+    const trimmed = value?.trim();
+    if (trimmed) options.add(trimmed);
+  }
+  return Array.from(options);
+}
+
+function getSafeHttpUrl(value?: string): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function grindersMatch(
@@ -39,7 +129,6 @@ function CatalogView({
   view,
   coffees,
   grinders,
-  brewMethods = DEFAULT_BREW_METHODS,
   sharedGrinders = [],
   isCloudConfigured = false,
   isSignedIn = false,
@@ -47,6 +136,7 @@ function CatalogView({
   onDeleteCoffee,
   onSaveGrinder,
   onDeleteGrinder,
+  onSubmitCoffeeToCommunity,
   onSubmitGrinderToCommunity,
   onRequestSignIn,
 }: CatalogViewProps) {
@@ -69,12 +159,33 @@ function CatalogView({
   const [beanName, setBeanName] = useState('');
   const [roaster, setRoaster] = useState('');
   const [roastLevel, setRoastLevel] = useState<RoastLevel>('light');
-  const [method, setMethod] = useState<BrewMethodId>('v60');
   const [process, setProcess] = useState('');
   const [variety, setVariety] = useState('');
-  const [notesRaw, setNotesRaw] = useState('');
   const [country, setCountry] = useState('');
-  const [continent, setContinent] = useState('');
+  const [region, setRegion] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [personalNotes, setPersonalNotes] = useState('');
+  const [tastingNotes, setTastingNotes] = useState<TastingNoteField[]>(createInitialTastingNotes);
+  const [isSubmittingBean, setIsSubmittingBean] = useState(false);
+  const [beanActionMessage, setBeanActionMessage] = useState('');
+  const beanDraftIdRef = useRef<string | null>(null);
+
+  const processOptions = withSavedOptions(
+    BASE_PROCESS_OPTIONS,
+    coffees.map((coffee) => coffee.process)
+  );
+  const varietyOptions = withSavedOptions(
+    BASE_VARIETY_OPTIONS,
+    coffees.map((coffee) => coffee.variety)
+  );
+  const countryOptions = withSavedOptions(
+    BASE_COUNTRY_OPTIONS,
+    coffees.map((coffee) => coffee.country)
+  );
+  const regionOptions = withSavedOptions(
+    ['-'],
+    coffees.map((coffee) => coffee.region)
+  );
 
   const handleAddGrinder = async (e: FormEvent) => {
     e.preventDefault();
@@ -118,40 +229,108 @@ function CatalogView({
     }
   };
 
+  const getBeanDraftId = () => {
+    if (!beanDraftIdRef.current) beanDraftIdRef.current = crypto.randomUUID();
+    return beanDraftIdRef.current;
+  };
+
+  const buildBean = (id: string): CoffeeBean => ({
+    id,
+    name: beanName.trim(),
+    roaster: roaster.trim() || undefined,
+    roastLevel,
+    process: process.trim() || undefined,
+    variety: variety.trim() || undefined,
+    country: country.trim() || undefined,
+    region: region.trim() || undefined,
+    sourceUrl: sourceUrl.trim() || undefined,
+    tastingNotes: tastingNotes.map((note) => note.value.trim()).filter(Boolean),
+    personalNotes: personalNotes.trim() || undefined,
+    createdAt: new Date().toISOString(),
+  });
+
+  const resetBeanForm = () => {
+    setBeanName('');
+    setRoaster('');
+    setRoastLevel('light');
+    setProcess('');
+    setVariety('');
+    setCountry('');
+    setRegion('');
+    setSourceUrl('');
+    setPersonalNotes('');
+    setTastingNotes(createInitialTastingNotes());
+    beanDraftIdRef.current = null;
+  };
+
+  const updateTastingNote = (id: string, value: string) => {
+    setTastingNotes((current) =>
+      current.map((note) => (note.id === id ? { ...note, value } : note))
+    );
+  };
+
+  const addTastingNote = () => {
+    setTastingNotes((current) =>
+      current.length >= MAX_TASTING_NOTES ? current : [...current, createTastingNote()]
+    );
+  };
+
+  const removeTastingNote = (id: string) => {
+    setTastingNotes((current) =>
+      current.length <= MIN_TASTING_NOTES ? current : current.filter((note) => note.id !== id)
+    );
+  };
+
   const handleAddBean = async (e: FormEvent) => {
     e.preventDefault();
-    if (!beanName.trim()) return;
-
-    const tastingNotes = notesRaw
-      .split(',')
-      .map((n) => n.trim())
-      .filter(Boolean);
+    if (!beanName.trim()) {
+      setFormError('Coffee Name is required.');
+      return;
+    }
 
     try {
-      await onSaveCoffee({
-        id: crypto.randomUUID(),
-        name: beanName.trim(),
-        roaster: roaster.trim() || undefined,
-        roastLevel,
-        method,
-        process: process.trim() || undefined,
-        variety: variety.trim() || undefined,
-        tastingNotes,
-        country: country.trim() || undefined,
-        continent: continent.trim() || undefined,
-        createdAt: new Date().toISOString(),
-      });
-
-      setBeanName('');
-      setRoaster('');
-      setProcess('');
-      setVariety('');
-      setNotesRaw('');
-      setCountry('');
-      setContinent('');
+      await onSaveCoffee(buildBean(getBeanDraftId()));
+      resetBeanForm();
       setFormError('');
+      setBeanActionMessage('Coffee bean saved.');
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not save coffee bean.');
+    }
+  };
+
+  const handleSubmitBeanToCommunity = async () => {
+    if (!onSubmitCoffeeToCommunity) return;
+    if (!beanName.trim()) {
+      setFormError('Coffee Name is required.');
+      return;
+    }
+
+    const bean = buildBean(getBeanDraftId());
+    const missingFields = getCoffeeBeanCommunityMissingFields(bean);
+    setBeanActionMessage('');
+    if (missingFields.length > 0) {
+      setFormError(
+        `To submit to Community, fill in: ${missingFields.join(', ')}. Use "-" where a value is not known.`
+      );
+      return;
+    }
+
+    setIsSubmittingBean(true);
+    setFormError('');
+    let savedLocally = false;
+    try {
+      await onSaveCoffee(bean);
+      savedLocally = true;
+      await onSubmitCoffeeToCommunity(bean);
+      resetBeanForm();
+      setBeanActionMessage('Coffee bean saved and submitted for community review.');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Could not submit coffee bean.';
+      setFormError(
+        savedLocally ? `Saved locally, but community submission failed: ${reason}` : reason
+      );
+    } finally {
+      setIsSubmittingBean(false);
     }
   };
 
@@ -199,87 +378,145 @@ function CatalogView({
               value={roastLevel}
               onChange={(e) => setRoastLevel(e.target.value as RoastLevel)}
             >
-              <option value="light">Light</option>
-              <option value="medium-light">Medium-Light</option>
-              <option value="medium">Medium</option>
-              <option value="medium-dark">Medium-Dark</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Recommended Method
-            <select
-              className="input-field"
-              value={method}
-              onChange={(e) => setMethod(e.target.value as BrewMethodId)}
-            >
-              {brewMethods.map((brewMethod) => (
-                <option key={brewMethod.id} value={brewMethod.id}>{brewMethod.name}</option>
+              {ROAST_LEVEL_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </label>
 
-          <label style={{ fontWeight: 600 }}>
-            Process
-            <input
-              type="text"
-              placeholder="e.g. Washed, Natural"
-              className="input-field"
-              value={process}
-              onChange={(e) => setProcess(e.target.value)}
-            />
-          </label>
+          <ComboboxInput
+            label="Process"
+            value={process}
+            options={processOptions}
+            onChange={setProcess}
+            placeholder="e.g. Washed, Natural"
+          />
+
+          <ComboboxInput
+            label="Variety"
+            value={variety}
+            options={varietyOptions}
+            onChange={setVariety}
+            placeholder="e.g. 74110, Gesha"
+          />
+
+          <ComboboxInput
+            label="Country"
+            value={country}
+            options={countryOptions}
+            onChange={setCountry}
+            placeholder="e.g. Ethiopia"
+          />
+
+          <ComboboxInput
+            label="Region"
+            value={region}
+            options={regionOptions}
+            onChange={setRegion}
+            placeholder="e.g. Guji"
+          />
 
           <label style={{ fontWeight: 600 }}>
-            Variety
+            Coffee Link (optional)
             <input
-              type="text"
-              placeholder="e.g. 74110, Gesha"
+              type="url"
+              placeholder="https://..."
               className="input-field"
-              value={variety}
-              onChange={(e) => setVariety(e.target.value)}
-            />
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Country
-            <input
-              type="text"
-              placeholder="e.g. Ethiopia"
-              className="input-field"
-              value={country}
-              onChange={(e) => setCountry(e.target.value)}
-            />
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Continent
-            <input
-              type="text"
-              placeholder="e.g. Africa"
-              className="input-field"
-              value={continent}
-              onChange={(e) => setContinent(e.target.value)}
+              value={sourceUrl}
+              onChange={(e) => setSourceUrl(e.target.value)}
             />
           </label>
         </div>
 
-        <label style={{ display: 'block', fontWeight: 600, marginTop: '0.75rem' }}>
-          Tasting Notes (comma-separated)
-          <input
-            type="text"
-            placeholder="e.g. jasmine, peach, bergamot"
+        <div style={{ marginTop: '0.9rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: 600 }}>Tasting Notes</span>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={addTastingNote}
+              disabled={tastingNotes.length >= MAX_TASTING_NOTES}
+            >
+              <Plus size={16} />
+              <span>Add note</span>
+            </button>
+          </div>
+          <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
+            {tastingNotes.map((note, index) => (
+              <div key={note.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="text"
+                  className="input-field"
+                  maxLength={60}
+                  placeholder={index === 0 ? 'e.g. jasmine' : 'e.g. peach'}
+                  aria-label={`Tasting note ${index + 1}`}
+                  value={note.value}
+                  onChange={(e) => updateTastingNote(note.id, e.target.value)}
+                />
+                {tastingNotes.length > MIN_TASTING_NOTES && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    aria-label={`Remove tasting note ${index + 1}`}
+                    onClick={() => removeTastingNote(note.id)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
+            Add 2–5 tasting notes. For a community submission use "-" where a value is not known.
+          </div>
+        </div>
+
+        <label style={{ display: 'block', fontWeight: 600, marginTop: '0.9rem' }}>
+          Personal Notes
+          <textarea
             className="input-field"
-            value={notesRaw}
-            onChange={(e) => setNotesRaw(e.target.value)}
+            rows={3}
+            maxLength={1000}
+            placeholder="Private notes about this coffee"
+            value={personalNotes}
+            onChange={(e) => setPersonalNotes(e.target.value)}
           />
         </label>
 
-        <button type="submit" className="btn-primary" style={{ marginTop: '0.9rem' }}>
-          <Plus size={18} />
-          <span>Save Coffee</span>
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.9rem' }}>
+          <button type="submit" className="btn-primary" disabled={isSubmittingBean}>
+            <Plus size={18} />
+            <span>Save Coffee</span>
+          </button>
+          {isCloudConfigured && (
+            isSignedIn ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isSubmittingBean || !onSubmitCoffeeToCommunity}
+                onClick={() => void handleSubmitBeanToCommunity()}
+              >
+                <Send size={18} />
+                <span>{isSubmittingBean ? 'Submitting…' : 'Save & add to Community'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => onRequestSignIn?.()}
+              >
+                <LogIn size={18} />
+                <span>Sign in to submit</span>
+              </button>
+            )
+          )}
+        </div>
+
+        {beanActionMessage && (
+          <div role="status" style={{ fontSize: '0.88rem', color: 'var(--accent)', marginTop: '0.5rem' }}>
+            {beanActionMessage}
+          </div>
+        )}
       </form>
 
       <div className="card">
@@ -287,43 +524,62 @@ function CatalogView({
         {coffees.length === 0 ? (
           <div style={{ color: 'var(--text-muted)' }}>No coffee beans saved yet.</div>
         ) : (
-          coffees.map((bean) => (
-            <div
-              key={bean.id}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                gap: '0.75rem',
-                padding: '0.65rem 0',
-                borderTop: '1px solid var(--border)',
-              }}
-            >
-              <div>
-                <div style={{ fontWeight: 700 }}>
-                  {bean.name} {bean.roaster ? `• ${bean.roaster}` : ''}
-                </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  {[bean.country, bean.process, bean.variety].filter(Boolean).join(' • ')}
-                </div>
-                {bean.tastingNotes.length > 0 && (
-                  <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                    {bean.tastingNotes.map((note) => (
-                      <span key={note} className="badge">{note}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => void onDeleteCoffee(bean.id)}
-                aria-label={`Delete ${bean.name}`}
+          coffees.map((bean) => {
+            const safeUrl = getSafeHttpUrl(bean.sourceUrl);
+            return (
+              <div
+                key={bean.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '0.75rem',
+                  padding: '0.65rem 0',
+                  borderTop: '1px solid var(--border)',
+                }}
               >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))
+                <div>
+                  <div style={{ fontWeight: 700 }}>
+                    {bean.name} {bean.roaster ? `• ${bean.roaster}` : ''}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                    {[
+                      bean.roastLevel ? `Roast: ${formatRoastLevel(bean.roastLevel)}` : undefined,
+                      bean.country,
+                      bean.region,
+                      bean.process,
+                      bean.variety,
+                    ].filter(Boolean).join(' • ')}
+                  </div>
+                  {bean.tastingNotes.length > 0 && (
+                    <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      {bean.tastingNotes.map((note, index) => (
+                        <span key={`${note}-${index}`} className="badge">{note}</span>
+                      ))}
+                    </div>
+                  )}
+                  {safeUrl && (
+                    <div style={{ marginTop: '0.35rem', fontSize: '0.84rem' }}>
+                      <a href={safeUrl} target="_blank" rel="noreferrer">Coffee link</a>
+                    </div>
+                  )}
+                  {bean.personalNotes && (
+                    <div style={{ marginTop: '0.35rem', fontSize: '0.84rem', color: 'var(--text-muted)', whiteSpace: 'pre-wrap' }}>
+                      <strong>Personal notes:</strong> {bean.personalNotes}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void onDeleteCoffee(bean.id)}
+                  aria-label={`Delete ${bean.name}`}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            );
+          })
         )}
           </div>
         </>

@@ -118,7 +118,11 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
       const methodKey = fields.methodKey.trim() || toMethodKey(fields.name);
       payload = { name: fields.name.trim(), method_key: methodKey, description: fields.description.trim() || undefined };
     } else {
+      const existingPayload = targetEntryId
+        ? entries.find((entry) => entry.id === targetEntryId)?.payload
+        : undefined;
       payload = {
+        ...existingPayload,
         name: fields.name.trim(),
         roaster: fields.roaster.trim() || undefined,
         country: fields.country.trim() || undefined,
@@ -312,6 +316,26 @@ export function CommunityCatalogView({ user }: CommunityCatalogViewProps) {
                 {entry.kind === 'grinder' && typeof entry.payload.type === 'string' ? ` · ${entry.payload.type}` : ''}
                 {entry.kind === 'coffee_bean' && typeof entry.payload.roaster === 'string' ? ` · ${entry.payload.roaster}` : ''}
               </div>
+              {entry.kind === 'coffee_bean' && (
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                  {[
+                    typeof entry.payload.roast_level === 'string' ? `Roast: ${entry.payload.roast_level}` : undefined,
+                    typeof entry.payload.country === 'string' ? entry.payload.country : undefined,
+                    typeof entry.payload.region === 'string' ? entry.payload.region : undefined,
+                    typeof entry.payload.process === 'string' ? entry.payload.process : undefined,
+                    typeof entry.payload.variety === 'string' ? entry.payload.variety : undefined,
+                  ].filter(Boolean).join(' · ')}
+                </div>
+              )}
+              {entry.kind === 'coffee_bean' && Array.isArray(entry.payload.tasting_notes) && (
+                <div style={{ marginTop: '0.3rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {entry.payload.tasting_notes
+                    .filter((note): note is string => typeof note === 'string')
+                    .map((note, index) => (
+                      <span className="badge" key={`${note}-${index}`}>{note}</span>
+                    ))}
+                </div>
+              )}
             </div>
             {user && (
               <button type="button" className="btn-secondary" onClick={() => handleEdit(entry)}

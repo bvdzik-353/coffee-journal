@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Grinder } from '../../domain/types';
+import type { CoffeeBean, Grinder } from '../../domain/types';
 import type { SharedGrinder } from '../../domain/communityCatalog';
-import { GrindersView } from './CatalogView';
+import { BeansView, GrindersView } from './CatalogView';
 
 afterEach(cleanup);
 
@@ -47,6 +47,30 @@ function renderGrinders(overrides: {
       onSaveGrinder={vi.fn().mockResolvedValue(undefined)}
       onDeleteGrinder={vi.fn().mockResolvedValue(undefined)}
       onSubmitGrinderToCommunity={overrides.onSubmitGrinderToCommunity}
+      onRequestSignIn={overrides.onRequestSignIn}
+    />
+  );
+}
+
+function renderBeans(overrides: {
+  coffees?: CoffeeBean[];
+  isCloudConfigured?: boolean;
+  isSignedIn?: boolean;
+  onSaveCoffee?: (bean: CoffeeBean) => Promise<void>;
+  onSubmitCoffeeToCommunity?: (bean: CoffeeBean) => Promise<void>;
+  onRequestSignIn?: () => void;
+} = {}) {
+  render(
+    <BeansView
+      coffees={overrides.coffees ?? []}
+      grinders={[]}
+      isCloudConfigured={overrides.isCloudConfigured ?? false}
+      isSignedIn={overrides.isSignedIn ?? false}
+      onSaveCoffee={overrides.onSaveCoffee ?? vi.fn().mockResolvedValue(undefined)}
+      onDeleteCoffee={vi.fn().mockResolvedValue(undefined)}
+      onSaveGrinder={vi.fn().mockResolvedValue(undefined)}
+      onDeleteGrinder={vi.fn().mockResolvedValue(undefined)}
+      onSubmitCoffeeToCommunity={overrides.onSubmitCoffeeToCommunity}
       onRequestSignIn={overrides.onRequestSignIn}
     />
   );
@@ -121,5 +145,122 @@ describe('GrindersView community submission', () => {
 
     expect(screen.getByText('In Community')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Submit .* to community/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('BeansView form', () => {
+  it('shows the new fields without Recommended Method or Continent', () => {
+    renderBeans();
+
+    expect(screen.getByLabelText('Region')).toBeInTheDocument();
+    expect(screen.getByLabelText('Personal Notes')).toBeInTheDocument();
+    expect(screen.getByLabelText('Coffee Link (optional)')).toHaveAttribute('type', 'url');
+    expect(screen.queryByText(/Recommended Method/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Continent/i)).not.toBeInTheDocument();
+    expect(follows(screen.getByLabelText('Country'), screen.getByLabelText('Region'))).toBe(true);
+    expect(follows(screen.getByText('Tasting Notes'), screen.getByText('Personal Notes'))).toBe(true);
+  });
+
+  it('allows choosing "-" from a field dropdown', async () => {
+    const user = userEvent.setup();
+    renderBeans();
+
+    await user.click(screen.getByRole('button', { name: /Show Process options/i }));
+    await user.click(screen.getByRole('option', { name: /Not specified/i }));
+
+    expect(screen.getByLabelText('Process')).toHaveValue('-');
+  });
+
+  it('starts with two tasting notes, allows up to five, and removes down to two', async () => {
+    const user = userEvent.setup();
+    renderBeans();
+
+    expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(2);
+
+    const addButton = screen.getByRole('button', { name: /Add note/i });
+    await user.click(addButton);
+    await user.click(addButton);
+    await user.click(addButton);
+
+    expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(5);
+    expect(addButton).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /Remove tasting note 1/i }));
+    expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /Remove tasting note 1/i }));
+    await user.click(screen.getByRole('button', { name: /Remove tasting note 1/i }));
+    expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Remove tasting note/i })).not.toBeInTheDocument();
+  });
+
+  it('offers a sign-in action to guests', async () => {
+    const user = userEvent.setup();
+    const onRequestSignIn = vi.fn();
+    renderBeans({ isCloudConfigured: true, isSignedIn: false, onRequestSignIn });
+
+    await user.click(screen.getByRole('button', { name: /Sign in to submit/i }));
+
+    expect(onRequestSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates required fields before submitting to the community', async () => {
+    const user = userEvent.setup();
+    const onSaveCoffee = vi.fn().mockResolvedValue(undefined);
+    const onSubmitCoffeeToCommunity = vi.fn().mockResolvedValue(undefined);
+    renderBeans({
+      isCloudConfigured: true,
+      isSignedIn: true,
+      onSaveCoffee,
+      onSubmitCoffeeToCommunity,
+    });
+
+    await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Guji');
+    await user.click(screen.getByRole('button', { name: /Save & add to Community/i }));
+
+    expect(onSaveCoffee).not.toHaveBeenCalled();
+    expect(onSubmitCoffeeToCommunity).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Roaster/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Tasting Notes/);
+  });
+
+  it('saves locally and submits a complete bean to the community', async () => {
+    const user = userEvent.setup();
+    const onSaveCoffee = vi.fn().mockResolvedValue(undefined);
+    const onSubmitCoffeeToCommunity = vi.fn().mockResolvedValue(undefined);
+    renderBeans({
+      isCloudConfigured: true,
+      isSignedIn: true,
+      onSaveCoffee,
+      onSubmitCoffeeToCommunity,
+    });
+
+    await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Guji');
+    await user.type(screen.getByLabelText('Roaster'), 'Sey Coffee');
+    await user.type(screen.getByLabelText('Process'), 'Washed');
+    await user.type(screen.getByLabelText('Variety'), '74110');
+    await user.type(screen.getByLabelText('Country'), 'Ethiopia');
+    await user.type(screen.getByLabelText('Region'), 'Guji');
+    await user.type(screen.getByLabelText('Tasting note 1'), 'jasmine');
+    await user.type(screen.getByLabelText('Personal Notes'), 'Private note');
+    await user.click(screen.getByRole('button', { name: /Save & add to Community/i }));
+
+    await waitFor(() => expect(onSubmitCoffeeToCommunity).toHaveBeenCalledTimes(1));
+    expect(onSaveCoffee).toHaveBeenCalledTimes(1);
+
+    const savedBean = onSaveCoffee.mock.calls[0][0] as CoffeeBean;
+    expect(savedBean).toMatchObject({
+      name: 'Ethiopia Guji',
+      roaster: 'Sey Coffee',
+      roastLevel: 'light',
+      process: 'Washed',
+      variety: '74110',
+      country: 'Ethiopia',
+      region: 'Guji',
+      tastingNotes: ['jasmine'],
+      personalNotes: 'Private note',
+    });
+    expect(onSubmitCoffeeToCommunity).toHaveBeenCalledWith(savedBean);
+    expect(await screen.findByText(/submitted for community review/i)).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { CommunityCatalogEntry, CommunityCatalogSubmission } from '../../domain/communityCatalog';
 import { getCatalogEntryLabel } from '../../domain/communityCatalog';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
+import { ROAST_LEVEL_OPTIONS } from '../../domain/coffeeBean';
 import type { BrewMethodId } from '../../domain/types';
 import {
   adminDeleteCommunityEntry,
@@ -59,9 +60,12 @@ export function AdminReviewView() {
   const [editMethodDescription, setEditMethodDescription] = useState('');
   const [editBeanName, setEditBeanName] = useState('');
   const [editBeanRoaster, setEditBeanRoaster] = useState('');
+  const [editBeanRoastLevel, setEditBeanRoastLevel] = useState('light');
   const [editBeanCountry, setEditBeanCountry] = useState('');
+  const [editBeanRegion, setEditBeanRegion] = useState('');
   const [editBeanVariety, setEditBeanVariety] = useState('');
   const [editBeanProcess, setEditBeanProcess] = useState('');
+  const [editBeanTastingNotes, setEditBeanTastingNotes] = useState('');
   const [editBeanSourceUrl, setEditBeanSourceUrl] = useState('');
 
   const refresh = useCallback(async () => {
@@ -123,9 +127,16 @@ export function AdminReviewView() {
       setEditKind('coffee_bean');
       setEditBeanName(typeof payload.name === 'string' ? payload.name : '');
       setEditBeanRoaster(typeof payload.roaster === 'string' ? payload.roaster : '');
+      setEditBeanRoastLevel(typeof payload.roast_level === 'string' ? payload.roast_level : 'light');
       setEditBeanCountry(typeof payload.country === 'string' ? payload.country : '');
+      setEditBeanRegion(typeof payload.region === 'string' ? payload.region : '');
       setEditBeanVariety(typeof payload.variety === 'string' ? payload.variety : '');
       setEditBeanProcess(typeof payload.process === 'string' ? payload.process : '');
+      setEditBeanTastingNotes(
+        Array.isArray(payload.tasting_notes)
+          ? payload.tasting_notes.filter((note): note is string => typeof note === 'string').join('\n')
+          : ''
+      );
       setEditBeanSourceUrl(typeof payload.source_url === 'string' ? payload.source_url : '');
       return;
     }
@@ -279,9 +290,15 @@ export function AdminReviewView() {
       await adminUpdateCommunityBean(supabase, editingEntryId, {
         name,
         roaster: editBeanRoaster.trim() || undefined,
+        roast_level: editBeanRoastLevel,
         country: editBeanCountry.trim() || undefined,
+        region: editBeanRegion.trim() || undefined,
         variety: editBeanVariety.trim() || undefined,
         process: editBeanProcess.trim() || undefined,
+        tasting_notes: editBeanTastingNotes
+          .split(/\r?\n|,/)
+          .map((note) => note.trim())
+          .filter(Boolean),
         source_url: editBeanSourceUrl.trim() || undefined,
       });
       setStatusMessage('Community coffee entry updated.');
@@ -530,8 +547,20 @@ export function AdminReviewView() {
                       <input className="input-field" value={editBeanRoaster} onChange={(event) => setEditBeanRoaster(event.target.value)} />
                     </label>
                     <label>
+                      Roast level
+                      <select className="input-field" value={editBeanRoastLevel} onChange={(event) => setEditBeanRoastLevel(event.target.value)}>
+                        {ROAST_LEVEL_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
                       Country
                       <input className="input-field" value={editBeanCountry} onChange={(event) => setEditBeanCountry(event.target.value)} />
+                    </label>
+                    <label>
+                      Region
+                      <input className="input-field" value={editBeanRegion} onChange={(event) => setEditBeanRegion(event.target.value)} />
                     </label>
                     <label>
                       Variety
@@ -540,6 +569,15 @@ export function AdminReviewView() {
                     <label>
                       Process
                       <input className="input-field" value={editBeanProcess} onChange={(event) => setEditBeanProcess(event.target.value)} />
+                    </label>
+                    <label style={{ gridColumn: '1 / -1' }}>
+                      Tasting notes (one per line)
+                      <textarea
+                        className="input-field"
+                        rows={3}
+                        value={editBeanTastingNotes}
+                        onChange={(event) => setEditBeanTastingNotes(event.target.value)}
+                      />
                     </label>
                     <label>
                       Source URL

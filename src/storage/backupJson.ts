@@ -103,15 +103,15 @@ function isCoffeeBean(value: unknown): value is CoffeeBean {
     typeof value.name === 'string' &&
     isOptionalString(value.roaster) &&
     (value.roastLevel === undefined || roastLevels.includes(String(value.roastLevel))) &&
-    (value.method === undefined || (typeof value.method === 'string' && value.method.length > 0)) &&
     isOptionalString(value.process) &&
     isOptionalString(value.variety) &&
     Array.isArray(value.tastingNotes) &&
     value.tastingNotes.every((note) => typeof note === 'string') &&
     (value.species === undefined || species.includes(String(value.species))) &&
     isOptionalString(value.country) &&
-    isOptionalString(value.continent) &&
+    isOptionalString(value.region) &&
     isOptionalString(value.sourceUrl) &&
+    isOptionalString(value.personalNotes) &&
     typeof value.createdAt === 'string'
   );
 }

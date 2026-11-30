@@ -42,14 +42,15 @@ export interface CoffeeBean {
   name: string;
   roaster?: string;
   roastLevel?: RoastLevel;
-  method?: BrewMethodId;
   process?: string;
   variety?: string;
   tastingNotes: string[];
   species?: 'Arabica' | 'Robusta' | 'Liberica' | 'Blend';
   country?: string;
-  continent?: string;
+  region?: string;
   sourceUrl?: string;
+  /** Private notes; never included in community submissions. */
+  personalNotes?: string;
   createdAt: string;
 }
 
