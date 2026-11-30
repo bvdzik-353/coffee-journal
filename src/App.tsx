@@ -118,9 +118,14 @@ export function App() {
     if (!supabase || !authUser) {
       throw new Error('Sign in to submit grinders to the community.');
     }
+    const brand = grinder.brand?.trim() ?? '';
+    const model = grinder.model?.trim() ?? '';
+    if (!brand || !model) {
+      throw new Error('This grinder needs a brand and model before it can be submitted.');
+    }
     await submitCommunityCatalogItem(supabase, 'grinder', {
-      brand: grinder.brand,
-      model: grinder.model,
+      brand,
+      model,
       type: grinder.type,
     });
   };
@@ -194,10 +199,14 @@ export function App() {
           grinders={grinders}
           brewMethods={brewMethods}
           sharedGrinders={sharedGrinders}
+          isCloudConfigured={isCloudConfigured}
+          isSignedIn={!!authUser}
           onSaveCoffee={handleSaveCoffee}
           onDeleteCoffee={handleDeleteCoffee}
           onSaveGrinder={handleSaveGrinder}
           onDeleteGrinder={handleDeleteGrinder}
+          onSubmitGrinderToCommunity={handleSubmitGrinderToCommunity}
+          onRequestSignIn={() => selectTab('account')}
         />
       ) : activeTab === 'recipes' ? (
         <RecipesView
