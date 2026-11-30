@@ -90,4 +90,92 @@ describe('BrewTimerView flow', () => {
 
     expect(screen.getByText('Brew Setup')).toBeInTheDocument();
   });
+
+  it('splits the recipe dropdown into Built-in and Your recipes sections', async () => {
+    const user = userEvent.setup();
+    const custom = { ...recipe, id: 'custom-1', name: 'My custom recipe', isBuiltIn: false, communityEntryId: 'entry-9' };
+    renderBrewView([...DEFAULT_RECIPES, custom]);
+
+    await user.click(screen.getByLabelText('Recipe'));
+
+    const groups = screen.getAllByRole('group');
+    const labels = groups.map((g) => g.getAttribute('aria-label'));
+    expect(labels).toContain('Built-in');
+    expect(labels).toContain('Your recipes');
+
+    const builtInGroup = screen.getByRole('group', { name: 'Built-in' });
+    const yourGroup = screen.getByRole('group', { name: 'Your recipes' });
+    expect(builtInGroup.textContent).not.toContain('My custom recipe');
+    expect(yourGroup.textContent).toContain('My custom recipe');
+    // Community provenance does not create a separate community section in Brew.
+    expect(labels.some((l) => (l ?? '').toLowerCase().includes('community'))).toBe(false);
+  });
+
+  it('does not render community recipes that were not added to your recipes', async () => {
+    const user = userEvent.setup();
+    // Only local recipes are passed in; a community-only recipe is absent.
+    renderBrewView([recipe]);
+
+    await user.click(screen.getByLabelText('Recipe'));
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(screen.queryByRole('group', { name: 'Your recipes' })).not.toBeInTheDocument();
+  });
+
+  it('adjusts total time with +/- buttons and saves corrected totalTimeSec when timer is stopped', async () => {
+    const user = userEvent.setup();
+    const { onSaveBrew } = renderBrewView();
+
+    await user.click(screen.getByRole('button', { name: /Skip/i }));
+
+    // time editing disabled while running
+    await user.click(screen.getByRole('button', { name: /Start Brew/i }));
+    expect(screen.getByRole('button', { name: /Increase time/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Decrease time/i })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /Pause/i }));
+
+    // +1s / -1s nudges
+    await user.click(screen.getByRole('button', { name: /Increase time/i }));
+    await user.click(screen.getByRole('button', { name: /Increase time/i }));
+    await user.click(screen.getByRole('button', { name: /Decrease time/i }));
+    expect(screen.getByText('0:01')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Save to Journal/i }));
+    expect(onSaveBrew).toHaveBeenCalledTimes(1);
+    const entry = onSaveBrew.mock.calls[0][0];
+    expect(entry.totalTimeSec).toBe(1);
+  });
+
+  it('shows recipe water temperature, allows 0.5°C adjustments, saves waterTempC', async () => {
+    const user = userEvent.setup();
+    const { onSaveBrew } = renderBrewView([recipe]); // recipe.waterTempC = 95
+
+    await user.click(screen.getByRole('button', { name: /Skip/i }));
+
+    // default from recipe
+    expect(screen.getAllByText(`${recipe.waterTempC} °C`).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: /Increase water temperature/i }));
+    expect(screen.getByText(`${(recipe.waterTempC ?? 0) + 0.5} °C`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Decrease water temperature/i }));
+    await user.click(screen.getByRole('button', { name: /Decrease water temperature/i }));
+    expect(screen.getByText(`${(recipe.waterTempC ?? 0) - 0.5} °C`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Save to Journal/i }));
+    const entry = onSaveBrew.mock.calls[0][0];
+    expect(entry.waterTempC).toBe((recipe.waterTempC ?? 0) - 0.5);
+  });
+
+  it('shows "—" when no water temperature is known and records none unless adjusted', async () => {
+    const user = userEvent.setup();
+    const noTemp = { ...recipe, waterTempC: undefined };
+    const { onSaveBrew } = renderBrewView([noTemp]);
+
+    await user.click(screen.getByRole('button', { name: /Skip/i }));
+    expect(screen.getByText('—')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Save to Journal/i }));
+    expect(onSaveBrew.mock.calls[0][0].waterTempC).toBeUndefined();
+  });
 });

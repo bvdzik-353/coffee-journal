@@ -145,6 +145,7 @@ export function toSharedRecipes(entries: CommunityCatalogEntry[]): BrewRecipe[] 
       waterTempC,
       steps,
       updatedAt: entry.updated_at,
+      communityEntryId: entry.id,
     };
 
     return [recipe];

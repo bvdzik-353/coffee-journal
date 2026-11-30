@@ -11,6 +11,12 @@ export interface SearchableSelectOption {
   keywords?: string[];
 }
 
+export interface SearchableSelectSection {
+  /** Section heading rendered inside the dropdown (not selectable). */
+  label: string;
+  options: SearchableSelectOption[];
+}
+
 interface SearchableSelectProps {
   /** Selected option id; '' means none. */
   value: string;
@@ -21,12 +27,23 @@ interface SearchableSelectProps {
   /** When provided, a first "none" row with id '' is shown (e.g. "— None selected —"). */
   noneLabel?: string;
   disabled?: boolean;
+  /**
+   * Optional grouped rendering: sections rendered in order with headings between
+   * them. When provided, `options` is ignored. Filtering applies per section;
+   * empty sections are hidden. Keyboard selection spans all sections.
+   */
+  sections?: SearchableSelectSection[];
+}
+
+function matches(option: SearchableSelectOption, query: string): boolean {
+  return matchesQuery(query, option.label, ...(option.keywords ?? []));
 }
 
 /**
  * Searchable dropdown ("combobox"): type to filter, pick one option, keeps
  * the selected id. Not a plain <select>; keyboard + a11y supported. Reuses
- * the shared `matchesQuery` matching.
+ * the shared `matchesQuery` matching. Optionally renders grouped `sections`
+ * with non-selectable headings.
  */
 export function SearchableSelect({
   value,
@@ -36,6 +53,7 @@ export function SearchableSelect({
   placeholder,
   noneLabel,
   disabled = false,
+  sections,
 }: SearchableSelectProps) {
   const inputId = useId();
   const listId = useId();
@@ -56,14 +74,26 @@ export function SearchableSelect({
     return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [isOpen]);
 
-  const selected = options.find((option) => option.id === value);
+  const allOptions: SearchableSelectOption[] = sections
+    ? sections.flatMap((section) => section.options)
+    : options;
+  const selected = allOptions.find((option) => option.id === value);
   const selectedLabel = selected?.label ?? (value === '' && noneLabel ? noneLabel : '');
 
-  const filtered = options.filter((option) => matchesQuery(query, option.label, ...(option.keywords ?? [])));
+  // Filtered groups preserving section structure; empty sections hidden.
+  const filteredSections: SearchableSelectSection[] = sections
+    ? sections
+        .map((section) => ({ label: section.label, options: section.options.filter((o) => matches(o, query)) }))
+        .filter((section) => section.options.length > 0)
+    : [{ label: '', options: options.filter((o) => matches(o, query)) }].filter((s) => s.options.length > 0);
+
+  const filtered: SearchableSelectOption[] = filteredSections.flatMap((section) => section.options);
   const rows: SearchableSelectOption[] = [
     ...(noneLabel ? [{ id: '', label: noneLabel }] : []),
     ...filtered,
   ];
+  // Index offset per option within `filtered`, accounting for `noneLabel` row.
+  const noneOffset = noneLabel ? 1 : 0;
   const activeRow = rows[activeIndex];
 
   const open = () => {
@@ -80,6 +110,30 @@ export function SearchableSelect({
     onChange(id);
     close();
   };
+
+  const renderOption = (option: SearchableSelectOption, index: number) => (
+    <button
+      key={option.id || '__none__'}
+      id={`${listId}-opt-${index}`}
+      type="button"
+      role="option"
+      aria-selected={option.id === value}
+      className="btn-secondary"
+      style={{
+        display: 'block',
+        width: '100%',
+        textAlign: 'left',
+        marginBottom: '0.2rem',
+        ...(index === activeIndex ? { borderColor: 'var(--accent)' } : {}),
+      }}
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseEnter={() => setActiveIndex(index)}
+      onClick={() => pick(option.id)}
+    >
+      {option.label}
+      {option.id === value ? ' ✓' : ''}
+    </button>
+  );
 
   return (
     <div ref={wrapperRef} style={{ position: 'relative' }}>
@@ -171,29 +225,37 @@ export function SearchableSelect({
           {rows.length === 0 ? (
             <div style={{ color: 'var(--text-muted)', padding: '0.5rem', fontSize: '0.85rem' }}>No matches.</div>
           ) : (
-            rows.map((option, index) => (
-              <button
-                key={option.id || '__none__'}
-                id={`${listId}-opt-${index}`}
-                type="button"
-                role="option"
-                aria-selected={option.id === value}
-                className="btn-secondary"
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  marginBottom: '0.2rem',
-                  ...(index === activeIndex ? { borderColor: 'var(--accent)' } : {}),
-                }}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => pick(option.id)}
-              >
-                {option.label}
-                {option.id === value ? ' ✓' : ''}
-              </button>
-            ))
+            <>
+              {noneLabel && renderOption({ id: '', label: noneLabel }, 0)}
+              {filteredSections.map((section, sectionIndex) => {
+                // Running offset into `filtered`, +1 when a none row is present.
+                const offset =
+                  noneOffset +
+                  filteredSections.slice(0, sectionIndex).reduce((sum, s) => sum + s.options.length, 0);
+                return (
+                  <div key={section.label || `__section_${sectionIndex}`} role="group" aria-label={section.label || undefined}>
+                    {section.label && (
+                      <div
+                        role="presentation"
+                        style={{
+                          padding: '0.35rem 0.5rem 0.2rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          letterSpacing: '0.04em',
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          borderTop: sectionIndex > 0 ? '1px solid var(--border)' : undefined,
+                          marginTop: sectionIndex > 0 ? '0.25rem' : undefined,
+                        }}
+                      >
+                        {section.label}
+                      </div>
+                    )}
+                    {section.options.map((option, optionIndex) => renderOption(option, offset + optionIndex))}
+                  </div>
+                );
+              })}
+            </>
           )}
         </div>
       )}

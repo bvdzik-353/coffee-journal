@@ -1,0 +1,106 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BrewRecipe } from '../../domain/types';
+import { RecipesView } from './RecipesView';
+
+afterEach(cleanup);
+
+const customRecipe: BrewRecipe = {
+  id: 'custom-1',
+  name: 'My V60',
+  author: 'Me',
+  method: 'v60',
+  isBuiltIn: false,
+  baseCoffeeGrams: 15,
+  baseWaterGrams: 250,
+  waterTempC: 94,
+  steps: [
+    { id: 'bloom', label: 'Bloom', durationSec: 45, pourDurationSec: 10, targetWaterGrams: 50, tip: 'Swirl' },
+    { id: 'pour', label: 'Pour', durationSec: 60, pourDurationSec: 25, targetWaterGrams: 250 },
+  ],
+};
+
+function renderView(opts: { recipes?: BrewRecipe[]; communityRecipes?: BrewRecipe[] } = {}) {
+  const onSaveRecipe = vi.fn().mockResolvedValue(undefined);
+  render(
+    <RecipesView
+      recipes={opts.recipes ?? [customRecipe]}
+      communityRecipes={opts.communityRecipes ?? []}
+      onSaveRecipe={onSaveRecipe}
+    />
+  );
+  return { onSaveRecipe };
+}
+
+describe('RecipesView recipe preview', () => {
+  it('shows full recipe details for a custom recipe', async () => {
+    const user = userEvent.setup();
+    renderView();
+
+    const article = screen.getByText('My V60').closest('article')!;
+    await user.click(within(article).getByRole('button', { name: /Recipe details/i }));
+
+    const details = within(article);
+    expect(details.getByText('94 °C', { exact: false })).toBeInTheDocument();
+    expect(details.getByText('Bloom', { exact: false })).toBeInTheDocument();
+    expect(details.getByText(/Swirl/)).toBeInTheDocument();
+    expect(details.getByText('Pour', { exact: true })).toBeInTheDocument();
+    expect(details.getByText(/pour 10 s/)).toBeInTheDocument();
+  });
+});
+
+describe('Add to my recipes', () => {
+  it('adds a community recipe as a custom copy with provenance and blocks duplicates', async () => {
+    const user = userEvent.setup();
+    const community: BrewRecipe = {
+      ...customRecipe,
+      id: 'entry-1',
+      name: 'Community V60',
+      isBuiltIn: false,
+      communityEntryId: 'entry-1',
+    };
+    const { onSaveRecipe } = renderView({ recipes: [], communityRecipes: [community] });
+
+    await user.click(screen.getByRole('button', { name: /Add Community V60 to my recipes/i }));
+
+    expect(onSaveRecipe).toHaveBeenCalledTimes(1);
+    const saved = onSaveRecipe.mock.calls[0][0] as BrewRecipe;
+    expect(saved.id).not.toBe('entry-1');
+    expect(saved.isBuiltIn).toBe(false);
+    expect(saved.communityEntryId).toBe('entry-1');
+    expect(saved.name).toBe('Community V60');
+    expect(saved.updatedAt).toBeUndefined();
+  });
+
+  it('blocks adding the same community recipe twice', async () => {
+    const user = userEvent.setup();
+    const community: BrewRecipe = { ...customRecipe, id: 'entry-1', name: 'Community V60', communityEntryId: 'entry-1' };
+    const already: BrewRecipe = { ...community, id: 'local-copy', communityEntryId: 'entry-1' };
+    const { onSaveRecipe } = renderView({ recipes: [already], communityRecipes: [community] });
+
+    const button = screen.getByRole('button', { name: /Add Community V60 to my recipes/i });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(onSaveRecipe).not.toHaveBeenCalled();
+  });
+
+  it('copies a built-in recipe under a different auto-generated name with source remembered', async () => {
+    const user = userEvent.setup();
+    const builtIn: BrewRecipe = { ...customRecipe, id: 'builtin-x', name: 'Built In Recipe', isBuiltIn: true };
+    const { onSaveRecipe } = renderView({ recipes: [builtIn] });
+
+    await user.click(screen.getByRole('button', { name: /Copy Built In Recipe to my recipes/i }));
+
+    expect(onSaveRecipe).toHaveBeenCalledTimes(1);
+    const saved = onSaveRecipe.mock.calls[0][0] as BrewRecipe;
+    expect(saved.name).toBe('Built In Recipe (copy)');
+    expect(saved.name).not.toBe(builtIn.name);
+    expect(saved.isBuiltIn).toBe(false);
+    expect(saved.copiedFromRecipeId).toBe('builtin-x');
+  });
+});

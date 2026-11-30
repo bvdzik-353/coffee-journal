@@ -5,8 +5,10 @@ import {
   ChevronDown,
   ChevronUp,
   ListOrdered,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Settings2,
 } from 'lucide-react';
@@ -51,6 +53,17 @@ function formatTime(sec: number): string {
   const m = Math.floor(whole / 60);
   const s = whole % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+/** Seconds nudge for adjusting the measured total time. */
+const TIME_STEP_SEC = 1;
+/** Water temperature nudge step [°C]. */
+const TEMP_STEP_C = 0.5;
+const TEMP_MIN_C = 0;
+const TEMP_MAX_C = 100;
+
+function clampTemperature(value: number): number {
+  return Math.min(TEMP_MAX_C, Math.max(TEMP_MIN_C, Math.round(value * 2) / 2));
 }
 
 function doseValidationError(grams: number): string | undefined {
@@ -98,6 +111,8 @@ export function BrewTimerView({
   const [doseError, setDoseError] = useState<string>('');
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  /** Per-brew water temperature [°C]; defaults to recipe waterTempC, user-adjustable in brew stage. */
+  const [waterTempC, setWaterTempC] = useState<number | undefined>(orderedRecipes[0]?.waterTempC);
   const [showSteps, setShowSteps] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string>('');
@@ -153,6 +168,7 @@ export function BrewTimerView({
     const found = orderedRecipes.find((r) => r.id === id);
     if (found) {
       setCoffeeGrams(found.baseCoffeeGrams);
+      setWaterTempC(found.waterTempC);
     }
     resetTimer();
     setDoseError('');
@@ -162,6 +178,23 @@ export function BrewTimerView({
 
   const handleReset = () => {
     resetTimer();
+  };
+
+  /** Nudge measured total time [s]. Only available when the timer is not running. */
+  const adjustTime = (deltaSec: number) => {
+    if (isRunning) return;
+    setElapsedSec((current) => {
+      const next = Math.max(0, Math.round((current + deltaSec) * 10) / 10);
+      elapsedBeforeStartRef.current = next;
+      return next;
+    });
+    setSavedNotice(false);
+    setSaveError('');
+  };
+
+  /** Nudge per-brew water temperature [°C], clamped 0–100 in 0.5 steps. */
+  const adjustTemperature = (deltaC: number) => {
+    setWaterTempC((current) => clampTemperature((current ?? 0) + deltaC));
   };
 
   const handleEnterBrew = (skip: boolean) => {
@@ -223,6 +256,7 @@ export function BrewTimerView({
       coffeeGrams,
       waterGrams: brewState.totalTargetWaterGrams,
       totalTimeSec: Math.round(finalElapsedSec),
+      waterTempC,
     };
     timerStartedAtRef.current = null;
     elapsedBeforeStartRef.current = finalElapsedSec;
@@ -266,11 +300,23 @@ export function BrewTimerView({
       ? brewState.currentStepIndex
       : undefined;
 
-  const recipeOptions: SearchableSelectOption[] = orderedRecipes.map((r) => ({
+  const toRecipeOption = (r: BrewRecipe): SearchableSelectOption => ({
     id: r.id,
     label: `${r.name}${r.author ? ` (${r.author})` : ''}`,
     keywords: [r.method, r.author ?? ''].filter(Boolean),
-  }));
+  });
+  // Recipe dropdown split into Built-in vs Your recipes. Only local recipes are
+  // shown here; community recipes must first be added to "Your recipes".
+  const recipeSections = [
+    {
+      label: 'Built-in',
+      options: orderedRecipes.filter((r) => r.isBuiltIn).map(toRecipeOption),
+    },
+    {
+      label: 'Your recipes',
+      options: orderedRecipes.filter((r) => !r.isBuiltIn).map(toRecipeOption),
+    },
+  ].filter((section) => section.options.length > 0);
 
   const coffeeOptions: SearchableSelectOption[] = coffees.map((c) => ({
     id: c.id,
@@ -294,10 +340,14 @@ export function BrewTimerView({
             <SearchableSelect
               label="Recipe"
               value={selectedRecipe.id}
-              options={recipeOptions}
+              options={[]}
+              sections={recipeSections}
               onChange={(id) => handleSelectRecipe(id)}
               placeholder="Search recipes..."
             />
+            <p style={{ margin: '0.4rem 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              To use a community recipe, first add it to <strong>Your recipes</strong> in the Recipes tab.
+            </p>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
@@ -421,7 +471,7 @@ export function BrewTimerView({
           <div style={{ fontWeight: 700 }}>{selectedRecipe.name}</div>
           <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
             {coffeeGrams} g / {brewState.totalTargetWaterGrams} g
-            {selectedRecipe.waterTempC !== undefined ? ` · ${selectedRecipe.waterTempC} °C` : ''}
+            {` · ${waterTempC !== undefined ? `${waterTempC} °C` : '— °C'}`}
             {selectedBeanLabel ? ` · ${selectedBeanLabel}` : ''}
             {selectedGrinderLabel ? ` · ${selectedGrinderLabel}` : ''}
             {grindSetting.trim() ? ` · grind ${grindSetting}` : ''}
@@ -435,8 +485,30 @@ export function BrewTimerView({
 
       <div className="card" style={{ textAlign: 'center' }}>
         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Total Time</div>
-        <div style={{ fontSize: '3rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-          {formatTime(elapsedSec)}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', margin: '0.25rem 0' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            aria-label="Decrease time"
+            disabled={isRunning}
+            onClick={() => adjustTime(-TIME_STEP_SEC)}
+            style={{ padding: '0.45rem' }}
+          >
+            <Minus size={18} />
+          </button>
+          <div style={{ fontSize: '3rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: '6rem' }}>
+            {formatTime(elapsedSec)}
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            aria-label="Increase time"
+            disabled={isRunning}
+            onClick={() => adjustTime(TIME_STEP_SEC)}
+            style={{ padding: '0.45rem' }}
+          >
+            <Plus size={18} />
+          </button>
         </div>
 
         <div
@@ -504,6 +576,33 @@ export function BrewTimerView({
           </button>
         </div>
 
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', margin: '1rem 0 0.25rem' }}>
+          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Water Temperature</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            aria-label="Decrease water temperature"
+            onClick={() => adjustTemperature(-TEMP_STEP_C)}
+            style={{ padding: '0.45rem' }}
+          >
+            <Minus size={18} />
+          </button>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', minWidth: '5rem' }}>
+            {waterTempC !== undefined ? `${waterTempC} °C` : '—'}
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            aria-label="Increase water temperature"
+            onClick={() => adjustTemperature(TEMP_STEP_C)}
+            style={{ padding: '0.45rem' }}
+          >
+            <Plus size={18} />
+          </button>
+        </div>
+
         {savedNotice && (
           <p style={{ marginTop: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
             Brew saved to Journal!
@@ -536,6 +635,7 @@ export function BrewTimerView({
             recipe={selectedRecipe}
             coffeeGrams={coffeeGrams}
             activeStepIndex={activeStepIndex}
+            waterTempC={waterTempC}
           />
         </div>
       )}

@@ -192,7 +192,7 @@ export function App() {
         </div>
       ) : activeTab === 'home' ? null : activeTab === 'brew' ? (
         <BrewTimerView
-          recipes={[...recipes, ...sharedRecipes]}
+          recipes={recipes}
           coffees={coffees}
           grinders={grinders}
           onSaveBrew={handleSaveBrew}
@@ -279,6 +279,7 @@ export function App() {
           canSubmitRecipes={isCloudConfigured && !!authUser}
           onSubmitRecipeToCommunity={handleSubmitRecipeToCommunity}
           onSaveCoffee={handleSaveCoffee}
+          onSaveRecipe={handleSaveRecipe}
         />
       ) : activeTab === 'admin' && isAdmin ? (
         <AdminReviewView />

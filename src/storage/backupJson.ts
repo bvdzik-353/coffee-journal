@@ -82,6 +82,7 @@ function isBrewLogEntry(value: unknown): value is LegacyBrewLogEntry {
     typeof value.waterGrams === 'number' &&
     Number.isFinite(value.waterGrams) &&
     isOptionalFiniteNumber(value.totalTimeSec) &&
+    isOptionalFiniteNumber(value.waterTempC) &&
     validRating
   );
 }
@@ -159,6 +160,8 @@ function isBrewRecipe(value: unknown): value is BrewRecipe {
     typeof value.baseWaterGrams === 'number' &&
     Number.isFinite(value.baseWaterGrams) &&
     isOptionalFiniteNumber(value.waterTempC) &&
+    isOptionalString(value.communityEntryId) &&
+    isOptionalString(value.copiedFromRecipeId) &&
     Array.isArray(value.steps) &&
     value.steps.every(isBrewStep)
   );

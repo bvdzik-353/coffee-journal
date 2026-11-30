@@ -5,6 +5,8 @@ interface BrewStepsPanelProps {
   recipe: BrewRecipe;
   coffeeGrams: number;
   activeStepIndex?: number;
+  /** Per-brew water temperature [°C] override; falls back to recipe.waterTempC. */
+  waterTempC?: number;
 }
 
 function formatClock(seconds: number): string {
@@ -18,7 +20,7 @@ function formatGrams(grams: number): string {
   return Number.isInteger(grams) ? String(grams) : grams.toFixed(1);
 }
 
-export function BrewStepsPanel({ recipe, coffeeGrams, activeStepIndex }: BrewStepsPanelProps) {
+export function BrewStepsPanel({ recipe, coffeeGrams, activeStepIndex, waterTempC }: BrewStepsPanelProps) {
   const schedule = computeBrewSchedule(recipe, coffeeGrams);
   const isScaled = Math.abs(coffeeGrams - recipe.baseCoffeeGrams) > 1e-8;
 
@@ -38,7 +40,7 @@ export function BrewStepsPanel({ recipe, coffeeGrams, activeStepIndex }: BrewSte
         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
           {formatGrams(coffeeGrams)} g / {formatGrams(schedule.totalWaterGrams)} g
           {schedule.ratio > 0 ? ` (1:${formatGrams(schedule.ratio)})` : ''}
-          {recipe.waterTempC !== undefined ? ` · ${recipe.waterTempC} °C` : ''}
+          {(waterTempC ?? recipe.waterTempC) !== undefined ? ` · ${waterTempC ?? recipe.waterTempC} °C` : ''}
           {` · ≈ ${formatClock(schedule.totalSec)}`}
         </div>
       </div>

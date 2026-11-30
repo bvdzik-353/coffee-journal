@@ -47,7 +47,8 @@ export function JournalView({
       brew.grindSetting,
       brew.createdAt,
       new Date(brew.createdAt).toLocaleString('en-US'),
-      `${brew.coffeeGrams} g / ${brew.waterGrams} g`
+      `${brew.coffeeGrams} g / ${brew.waterGrams} g`,
+      brew.waterTempC !== undefined ? `${brew.waterTempC}°C` : undefined
     )
   );
 
@@ -128,6 +129,7 @@ export function JournalView({
                           ? ` (${brew.grindSettingNote})`
                           : ''}
                       {brew.totalTimeSec ? ` • ${brew.totalTimeSec}s` : ''}
+                      {brew.waterTempC !== undefined ? ` • ${brew.waterTempC}°C` : ''}
                     </div>
                   </div>
                 </div>

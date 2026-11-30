@@ -24,6 +24,10 @@ export interface BrewRecipe {
   baseWaterGrams: number;
   waterTempC?: number;
   steps: BrewStep[];
+  /** When set, this local recipe is a copy added from a community catalog entry with this id. */
+  communityEntryId?: string;
+  /** When set, id of the source recipe this custom copy was created from (e.g. a built-in id). */
+  copiedFromRecipeId?: string;
 }
 
 export interface Grinder {
@@ -79,5 +83,7 @@ export interface BrewLogEntry {
   coffeeGrams: number;
   waterGrams: number;
   totalTimeSec?: number;
+  /** Water temperature [°C] used for this brew; from the recipe default or user-adjusted. Absent if unknown. */
+  waterTempC?: number;
   rating?: TastingRating;
 }

@@ -3,7 +3,14 @@ import { Pencil, Plus, Save, Send, X } from 'lucide-react';
 import type { BrewMethodId, BrewRecipe, BrewStep } from '../../domain/types';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import type { SharedBrewMethod } from '../../domain/communityCatalog';
+import {
+  communityEntryIdOf,
+  copyRecipeToMine,
+  isRecipeCopyDuplicate,
+  uniqueCopyName,
+} from '../../domain/recipeCopies';
 import { SearchFilter } from '../../ui/SearchFilter';
+import { RecipeDetails } from '../../ui/RecipeDetails';
 import { matchesQuery } from '../../domain/textSearch';
 
 interface RecipesViewProps {
@@ -67,6 +74,8 @@ export function RecipesView({
   const [submittingRecipeId, setSubmittingRecipeId] = useState<string | null>(null);
   const [copyingRecipeId, setCopyingRecipeId] = useState<string | null>(null);
   const [expandedCommunityId, setExpandedCommunityId] = useState<string | null>(null);
+  const [expandedCustomId, setExpandedCustomId] = useState<string | null>(null);
+  const [expandedBuiltInId, setExpandedBuiltInId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState('');
   const [actionError, setActionError] = useState('');
   const [recipeQuery, setRecipeQuery] = useState('');
@@ -153,6 +162,7 @@ export function RecipesView({
       return;
     }
 
+    const editingOriginal = editingRecipeId ? recipes.find((r) => r.id === editingRecipeId) : undefined;
     const recipe: BrewRecipe = {
       id: editingRecipeId ?? crypto.randomUUID(),
       name: name.trim(),
@@ -163,6 +173,8 @@ export function RecipesView({
       baseWaterGrams,
       waterTempC: parsedTemp,
       steps: parsedSteps,
+      communityEntryId: editingOriginal?.communityEntryId,
+      copiedFromRecipeId: editingOriginal?.copiedFromRecipeId,
     };
 
     setIsSaving(true);
@@ -212,23 +224,39 @@ export function RecipesView({
     }
   };
 
-  const handleCopyCommunityRecipe = async (recipe: BrewRecipe) => {
+  /** Add a recipe (community or built-in) to "Your recipes" as a custom copy. */
+  const handleAddToMine = async (recipe: BrewRecipe, opts: { community?: boolean; name?: string }) => {
+    const communityEntryId = opts.community ? communityEntryIdOf(recipe, true) : communityEntryIdOf(recipe);
+    const copyName = (opts.name ?? recipe.name).trim();
+    if (
+      isRecipeCopyDuplicate({
+        source: recipe,
+        name: copyName,
+        recipes,
+        communityEntryId,
+      })
+    ) {
+      setActionError(`“${copyName}” is already in your recipes.`);
+      setActionMessage('');
+      return;
+    }
+
     setCopyingRecipeId(recipe.id);
     setActionError('');
     setActionMessage('');
     try {
-      await onSaveRecipe({
-        ...recipe,
-        id: crypto.randomUUID(),
-        isBuiltIn: false,
-        updatedAt: undefined,
-      });
-      setActionMessage(`${recipe.name} copied to your recipes.`);
+      await onSaveRecipe(copyRecipeToMine(recipe, { id: crypto.randomUUID(), name: copyName, communityEntryId }));
+      setActionMessage(`${copyName} added to your recipes.`);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not copy recipe.');
+      setActionError(error instanceof Error ? error.message : 'Could not add recipe.');
     } finally {
       setCopyingRecipeId(null);
     }
+  };
+
+  const isCommunityAdded = (recipe: BrewRecipe): boolean => {
+    const communityEntryId = communityEntryIdOf(recipe, true);
+    return !!communityEntryId && recipes.some((r) => !r.isBuiltIn && r.communityEntryId === communityEntryId);
   };
 
   return (
@@ -345,8 +373,18 @@ export function RecipesView({
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                 {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
+              {expandedCustomId === recipe.id && <RecipeDetails recipe={recipe} methodName={methodName} />}
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setExpandedCustomId((current) => (current === recipe.id ? null : recipe.id))}
+                aria-expanded={expandedCustomId === recipe.id}
+                aria-label={`Recipe details for ${recipe.name}`}
+              >
+                {expandedCustomId === recipe.id ? 'Hide details' : 'Recipe details'}
+              </button>
               <button type="button" className="btn-secondary" onClick={() => handleEdit(recipe)} aria-label={`Edit ${recipe.name}`}>
                 <Pencil size={16} />
               </button>
@@ -373,55 +411,39 @@ export function RecipesView({
           <p style={{ color: 'var(--text-muted)' }}>No community recipes yet.</p>
         ) : filteredCommunityRecipes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
-        ) : filteredCommunityRecipes.map((recipe) => (
-          <article className="recipe-list-item" key={recipe.id}>
-            <div>
-              <strong>{recipe.name}</strong>
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+        ) : filteredCommunityRecipes.map((recipe) => {
+          const added = isCommunityAdded(recipe);
+          return (
+            <article className="recipe-list-item" key={recipe.id}>
+              <div>
+                <strong>{recipe.name}</strong>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                  {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
+                </div>
+                {expandedCommunityId === recipe.id && <RecipeDetails recipe={recipe} methodName={methodName} />}
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setExpandedCommunityId((current) => (current === recipe.id ? null : recipe.id))}
-              >
-                {expandedCommunityId === recipe.id ? 'Hide details' : 'Recipe details'}
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={copyingRecipeId === recipe.id}
-                onClick={() => void handleCopyCommunityRecipe(recipe)}
-                aria-label={`Copy ${recipe.name} to my recipes`}
-              >
-                <span>{copyingRecipeId === recipe.id ? 'Copying…' : 'Copy to my recipes'}</span>
-              </button>
-            </div>
-            {expandedCommunityId === recipe.id && (
-              <div className="recipe-step" style={{ marginTop: '0.5rem' }}>
-                <div><strong>Name:</strong> {recipe.name}</div>
-                {recipe.author ? <div><strong>Author:</strong> {recipe.author}</div> : null}
-                <div><strong>Method:</strong> {brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method}</div>
-                <div><strong>Coffee / Water:</strong> {recipe.baseCoffeeGrams} g / {recipe.baseWaterGrams} g</div>
-                {recipe.waterTempC !== undefined && recipe.waterTempC !== null ? <div><strong>Temperature:</strong> {recipe.waterTempC} °C</div> : null}
-                <div style={{ marginTop: '0.5rem', fontWeight: 600 }}>Steps</div>
-                <ol style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
-                  {recipe.steps.map((step) => (
-                    <li key={step.id} style={{ marginBottom: '0.35rem' }}>
-                      <strong>{step.label}</strong>
-                      {' — '}
-                      {step.durationSec} s, {step.targetWaterGrams} g water
-                      {step.pourDurationSec !== undefined ? `, pour ${step.pourDurationSec} s` : ''}
-                      {step.tip ? ` — ${step.tip}` : ''}
-                    </li>
-                  ))}
-                </ol>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setExpandedCommunityId((current) => (current === recipe.id ? null : recipe.id))}
+                  aria-expanded={expandedCommunityId === recipe.id}
+                >
+                  {expandedCommunityId === recipe.id ? 'Hide details' : 'Recipe details'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={copyingRecipeId === recipe.id || added}
+                  onClick={() => void handleAddToMine(recipe, { community: true })}
+                  aria-label={`Add ${recipe.name} to my recipes`}
+                >
+                  <span>{copyingRecipeId === recipe.id ? 'Adding…' : added ? 'Already in your recipes' : 'Add to my recipes'}</span>
+                </button>
               </div>
-            )}
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </section>
 
       <section className="card">
@@ -435,8 +457,30 @@ export function RecipesView({
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                 {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
+              {expandedBuiltInId === recipe.id && <RecipeDetails recipe={recipe} methodName={methodName} />}
             </div>
-            <span className="badge">Built-in</span>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setExpandedBuiltInId((current) => (current === recipe.id ? null : recipe.id))}
+                aria-expanded={expandedBuiltInId === recipe.id}
+                aria-label={`Recipe details for ${recipe.name}`}
+              >
+                {expandedBuiltInId === recipe.id ? 'Hide details' : 'Recipe details'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={copyingRecipeId === recipe.id}
+                onClick={() => void handleAddToMine(recipe, { name: uniqueCopyName(recipe.name, recipes) })}
+                aria-label={`Copy ${recipe.name} to my recipes`}
+                title="Copy to your recipes under a different name"
+              >
+                <span>{copyingRecipeId === recipe.id ? 'Copying…' : 'Add to my recipes'}</span>
+              </button>
+              <span className="badge">Built-in</span>
+            </div>
           </article>
         ))}
       </section>
