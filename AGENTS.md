@@ -7,7 +7,7 @@ Shared operational instructions for all AI coding agents (OpenCode, GitHub Copil
 - Local-first PWA `coffee-journal`: React 19 + TypeScript + Vite, `vite-plugin-pwa`, deployed to GitHub Pages via `.github/workflows/deploy.yml` on push to `main`. Node >=22.
 - Source of truth for user data is local IndexedDB (`src/storage/indexedDbRepository.ts`): guest DB `coffee-journal-db`, per-user `coffee-journal-db-user-<userId>`; fully offline; guest use and offline edits must keep working without cloud config.
 - Optional Supabase cloud layer: `src/storage/cloudSync.ts` (outbox/baselines/tombstones → `user_records`), `src/storage/communityCatalogRepository.ts`, `supabase/migrations/`.
-- Backup/restore: `src/storage/backupJson.ts` exports brews/coffees/grinders and custom recipes (`isBuiltIn` excluded).
+- Backup/restore: `src/storage/backupJson.ts` exports brews/coffees/grinders and custom recipes (`isBuiltIn` excluded). UI: `src/ui/BackupCard.tsx`, shown in the **Account & Sync** tab (there is no Stats tab); local-data totals (grinders, added recipes, coffees, brews) are shown at the top of Account & Sync.
 
 ## Invariants & data flow
 
@@ -21,7 +21,8 @@ Shared operational instructions for all AI coding agents (OpenCode, GitHub Copil
 ## Community & moderation
 
 - User submissions go through RPC `submit_catalog_item` (`status = 'pending'`).
-- Approved entries are public in `community_catalog_entries` (beans, grinders, methods, recipes); viewable in Community, brewable in `BrewTimerView`, copyable locally.
+- Approved entries are public in `community_catalog_entries` (beans, grinders, methods, recipes); viewable in Community, brewable in `BrewTimerView`, copyable locally. The Community tab (`CommunityCatalogView`) splits the catalog into four sections: **Beans, Grinders, Recipes, Discussions**. Recipes shows built-in `DEFAULT_RECIPES` first, then approved community recipes; users submit their own recipes for admin approval. `brew_method` kind remains in the database schema (still merged into app brew methods / admin-manageable) but is parked: not shown in the four sections and not submittable from the community UI.
+- **Discussions** are separate from the catalog: tables `community_discussions` + `community_discussion_replies`, public reads, signed-in users create topics/replies, authors delete their own; **no admin approval** (moderation = delete). Admin deletion uses SECURITY DEFINER RPCs `admin_delete_community_discussion`, `admin_delete_community_discussion_reply` (`is_app_admin()`), surfaced in `AdminReviewView`; after actions dispatch `coffee-journal-community-updated`. Discussions do NOT go through `submit_catalog_item`.
 - Admin checks use `app_admins` + `is_app_admin()`; review/update/delete via SECURITY DEFINER RPCs (`review_catalog_submission`, `admin_update_community_entry`, `admin_delete_community_entry`, `admin_update_community_method`, `admin_update_community_bean`).
 - After moderation actions dispatch `coffee-journal-community-updated`. Coffee ratings use RPCs `submit_community_coffee_rating`, `get_community_coffee_ratings`, `get_community_coffee_average`.
 - Submissions stay private until an admin approves them.

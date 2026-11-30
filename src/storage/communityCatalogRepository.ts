@@ -4,6 +4,8 @@ import type {
   CommunityCatalogKind,
   CommunityCatalogSubmission,
   CommunityCoffeeRating,
+  CommunityDiscussion,
+  CommunityDiscussionReply,
   SharedCoffeeBean,
   SharedBrewMethod,
   SharedGrinder,
@@ -158,6 +160,92 @@ export async function getCommunityCoffeeAverage(
   if (error) throw error;
   const average = typeof data === 'number' ? data : Number(data ?? 0);
   return average > 0 ? average : null;
+}
+
+export async function getDiscussions(client: SupabaseClient): Promise<CommunityDiscussion[]> {
+  const { data, error } = await client
+    .from('community_discussions')
+    .select('id,title,body,created_by,created_at,updated_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as CommunityDiscussion[];
+}
+
+export async function getDiscussion(
+  client: SupabaseClient,
+  discussionId: string
+): Promise<{ discussion: CommunityDiscussion | null; replies: CommunityDiscussionReply[] }> {
+  const { data: discussionData, error: discussionError } = await client
+    .from('community_discussions')
+    .select('id,title,body,created_by,created_at,updated_at')
+    .eq('id', discussionId)
+    .maybeSingle();
+  if (discussionError) throw discussionError;
+  const { data: replyData, error: replyError } = await client
+    .from('community_discussion_replies')
+    .select('id,discussion_id,body,created_by,created_at')
+    .eq('discussion_id', discussionId)
+    .order('created_at');
+  if (replyError) throw replyError;
+  return {
+    discussion: (discussionData ?? null) as CommunityDiscussion | null,
+    replies: (replyData ?? []) as CommunityDiscussionReply[],
+  };
+}
+
+export async function createDiscussion(
+  client: SupabaseClient,
+  title: string,
+  body: string
+): Promise<CommunityDiscussion> {
+  const { data, error } = await client
+    .from('community_discussions')
+    .insert({ title, body })
+    .select('id,title,body,created_by,created_at,updated_at')
+    .single();
+  if (error) throw error;
+  return data as CommunityDiscussion;
+}
+
+export async function updateDiscussion(
+  client: SupabaseClient,
+  discussionId: string,
+  patch: { title?: string; body?: string }
+): Promise<void> {
+  const { error } = await client
+    .from('community_discussions')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', discussionId);
+  if (error) throw error;
+}
+
+export async function deleteDiscussion(client: SupabaseClient, discussionId: string): Promise<void> {
+  const { error } = await client.from('community_discussions').delete().eq('id', discussionId);
+  if (error) throw error;
+}
+
+export async function addDiscussionReply(
+  client: SupabaseClient,
+  discussionId: string,
+  body: string
+): Promise<void> {
+  const { error } = await client.from('community_discussion_replies').insert({ discussion_id: discussionId, body });
+  if (error) throw error;
+}
+
+export async function deleteDiscussionReply(client: SupabaseClient, replyId: string): Promise<void> {
+  const { error } = await client.from('community_discussion_replies').delete().eq('id', replyId);
+  if (error) throw error;
+}
+
+export async function adminDeleteCommunityDiscussion(client: SupabaseClient, discussionId: string): Promise<void> {
+  const { error } = await client.rpc('admin_delete_community_discussion', { p_discussion_id: discussionId });
+  if (error) throw error;
+}
+
+export async function adminDeleteCommunityDiscussionReply(client: SupabaseClient, replyId: string): Promise<void> {
+  const { error } = await client.rpc('admin_delete_community_discussion_reply', { p_reply_id: replyId });
+  if (error) throw error;
 }
 
 export function toSharedBrewMethods(entries: CommunityCatalogEntry[]): SharedBrewMethod[] {

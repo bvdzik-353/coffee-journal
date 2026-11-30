@@ -50,6 +50,24 @@ export interface CommunityCoffeeRating {
   created_at: string;
 }
 
+/** Community discussion topic (separate from the catalog; visible once posted, admins can remove it). */
+export interface CommunityDiscussion {
+  id: string;
+  title: string;
+  body: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommunityDiscussionReply {
+  id: string;
+  discussion_id: string;
+  body: string;
+  created_by: string | null;
+  created_at: string;
+}
+
 export function getCatalogEntryLabel(entry: CommunityCatalogEntry): string {
   if (entry.kind === 'grinder') {
     return [entry.payload.brand, entry.payload.model].filter((value) => typeof value === 'string').join(' ') || 'Unnamed grinder';

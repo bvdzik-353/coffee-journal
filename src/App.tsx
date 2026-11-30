@@ -9,7 +9,6 @@ import { useCommunityCatalog } from './app/useCommunityCatalog';
 import { BrewTimerView } from './features/brew-timer/BrewTimerView';
 import { BeansView, GrindersView } from './features/catalog/CatalogView';
 import { JournalView } from './features/journal/JournalView';
-import { StatsView } from './features/stats/StatsView';
 import { AdminReviewView } from './features/community/AdminReviewView';
 import { CommunityCatalogView } from './features/community/CommunityCatalogView';
 import { RecipesView } from './features/recipes/RecipesView';
@@ -21,8 +20,21 @@ import { supabase, isCloudConfigured, isRecoveryRedirect, initialRecoveryError }
 import { AccountPanel } from './features/account/AccountPanel';
 import { CloudSyncPanel } from './features/sync/CloudSyncPanel';
 import { Layout, type AppTab } from './ui/Layout';
+import { BackupCard } from './ui/BackupCard';
 import { OfflineBanner } from './ui/OfflineBanner';
 import { UpdateToast } from './ui/UpdateToast';
+
+const KNOWN_TABS: ReadonlySet<AppTab> = new Set<AppTab>([
+  'home',
+  'beans',
+  'grinders',
+  'brew',
+  'recipes',
+  'journal',
+  'account',
+  'community',
+  'admin',
+]);
 
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(
@@ -85,7 +97,7 @@ export function App() {
 
     const handlePopState = (event: PopStateEvent) => {
       const tab = (event.state as { tab?: AppTab } | null)?.tab;
-      setActiveTab(tab ?? 'home');
+      setActiveTab(tab && KNOWN_TABS.has(tab) ? tab : 'home');
       void refreshAllRef.current().catch(() => {});
     };
 
@@ -235,6 +247,13 @@ export function App() {
         />
       ) : activeTab === 'account' ? (
         <div>
+          <section className="card" aria-label="Your library totals" style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+            <span><strong>{grinders.length}</strong> Grinders</span>
+            <span><strong>{recipes.filter((recipe) => !recipe.isBuiltIn).length}</strong> Added Recipes</span>
+            <span><strong>{coffees.length}</strong> Coffees</span>
+            <span><strong>{brews.length}</strong> Brews</span>
+          </section>
+          <BackupCard repos={repos} onAfterImport={handleAfterImport} />
           <AccountPanel
             user={authUser}
             isPasswordRecovery={isPasswordRecovery}
@@ -253,18 +272,15 @@ export function App() {
           )}
         </div>
       ) : activeTab === 'community' ? (
-        <CommunityCatalogView user={authUser} />
+        <CommunityCatalogView
+          user={authUser}
+          recipes={recipes}
+          canSubmitRecipes={isCloudConfigured && !!authUser}
+          onSubmitRecipeToCommunity={handleSubmitRecipeToCommunity}
+        />
       ) : activeTab === 'admin' && isAdmin ? (
         <AdminReviewView />
-      ) : (
-        <StatsView
-          brewCount={brews.length}
-          coffeeCount={coffees.length}
-          grinderCount={grinders.length}
-          repos={repos}
-          onAfterImport={handleAfterImport}
-        />
-      )}
+      ) : null}
     </Layout>
     <UpdateToast />
     </>

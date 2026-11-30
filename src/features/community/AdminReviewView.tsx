@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
-import type { CommunityCatalogEntry, CommunityCatalogSubmission } from '../../domain/communityCatalog';
+import type {
+  CommunityCatalogEntry,
+  CommunityCatalogSubmission,
+  CommunityDiscussion,
+  CommunityDiscussionReply,
+} from '../../domain/communityCatalog';
 import { getCatalogEntryLabel } from '../../domain/communityCatalog';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import { ROAST_LEVEL_OPTIONS } from '../../domain/coffeeBean';
 import type { BrewMethodId } from '../../domain/types';
 import {
+  adminDeleteCommunityDiscussion,
+  adminDeleteCommunityDiscussionReply,
   adminDeleteCommunityEntry,
   adminUpdateCommunityBean,
   adminUpdateCommunityEntry,
   adminUpdateCommunityMethod,
   getCommunityCatalog,
+  getDiscussion,
+  getDiscussions,
   getPendingCatalogSubmissions,
   reviewCommunityCatalogSubmission,
 } from '../../storage/communityCatalogRepository';
@@ -39,6 +48,8 @@ function createAdminStep(targetWaterGrams = '250'): AdminRecipeStepForm {
 export function AdminReviewView() {
   const [submissions, setSubmissions] = useState<CommunityCatalogSubmission[]>([]);
   const [entries, setEntries] = useState<CommunityCatalogEntry[]>([]);
+  const [discussions, setDiscussions] = useState<CommunityDiscussion[]>([]);
+  const [repliesByDiscussion, setRepliesByDiscussion] = useState<Record<string, CommunityDiscussionReply[]>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [busySubmissionId, setBusySubmissionId] = useState('');
@@ -69,14 +80,25 @@ export function AdminReviewView() {
   const [editBeanSourceUrl, setEditBeanSourceUrl] = useState('');
 
   const refresh = useCallback(async () => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     try {
-      const [pending, catalog] = await Promise.all([
-        getPendingCatalogSubmissions(supabase),
-        getCommunityCatalog(supabase),
+      const [pending, catalog, discussionList] = await Promise.all([
+        getPendingCatalogSubmissions(client),
+        getCommunityCatalog(client),
+        getDiscussions(client),
       ]);
       setSubmissions(pending);
       setEntries(catalog);
+      setDiscussions(discussionList);
+      const replies: Record<string, CommunityDiscussionReply[]> = {};
+      await Promise.all(
+        discussionList.map(async (discussion) => {
+          const { replies: loaded } = await getDiscussion(client, discussion.id);
+          replies[discussion.id] = loaded;
+        })
+      );
+      setRepliesByDiscussion(replies);
       setErrorMessage('');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not load pending submissions.');
@@ -313,6 +335,44 @@ export function AdminReviewView() {
     }
   };
 
+  const handleDeleteDiscussion = async (discussion: CommunityDiscussion) => {
+    if (!supabase) return;
+    if (!window.confirm(`Delete the discussion "${discussion.title}" and all its replies? This cannot be undone.`)) return;
+
+    setBusyEntryId(discussion.id);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await adminDeleteCommunityDiscussion(supabase, discussion.id);
+      setStatusMessage('Discussion deleted.');
+      await refresh();
+      window.dispatchEvent(new Event('coffee-journal-community-updated'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not delete the discussion.');
+    } finally {
+      setBusyEntryId('');
+    }
+  };
+
+  const handleDeleteReply = async (reply: CommunityDiscussionReply) => {
+    if (!supabase) return;
+    if (!window.confirm('Delete this reply?')) return;
+
+    setBusyEntryId(reply.id);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await adminDeleteCommunityDiscussionReply(supabase, reply.id);
+      setStatusMessage('Reply deleted.');
+      await refresh();
+      window.dispatchEvent(new Event('coffee-journal-community-updated'));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not delete the reply.');
+    } finally {
+      setBusyEntryId('');
+    }
+  };
+
   const handleDeleteEntry = async (entry: CommunityCatalogEntry) => {
     if (!supabase) return;
     const label = getCatalogEntryLabel(entry);
@@ -498,7 +558,7 @@ export function AdminReviewView() {
                   </button>
 
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedEntry}>
+                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedEntry()}>
                       <Check size={16} />
                       <span>Save Changes</span>
                     </button>
@@ -610,6 +670,42 @@ export function AdminReviewView() {
             )}
           </article>
         ))}
+      </section>
+
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community discussions ({discussions.length})</h2>
+        {discussions.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No discussions yet.</p>
+        ) : discussions.map((discussion) => {
+          const replies = repliesByDiscussion[discussion.id] ?? [];
+          return (
+            <article className="recipe-list-item" key={discussion.id}>
+              <div style={{ flex: 1 }}>
+                <strong>{discussion.title}</strong>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>{discussion.body}</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>{replies.length} repl{replies.length === 1 ? 'y' : 'ies'}</div>
+                {replies.length > 0 && (
+                  <ul style={{ listStyle: 'none', padding: 0, margin: '0.4rem 0 0' }}>
+                    {replies.map((reply) => (
+                      <li key={reply.id} className="recipe-step" style={{ marginBottom: '0.3rem', padding: '0.4rem', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+                        <span style={{ whiteSpace: 'pre-wrap' }}>{reply.body}</span>
+                        <button type="button" className="btn-secondary" disabled={busyEntryId === reply.id}
+                          onClick={() => void handleDeleteReply(reply)} aria-label="Delete reply">
+                          <Trash2 size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <button type="button" className="btn-secondary" disabled={busyEntryId === discussion.id}
+                onClick={() => void handleDeleteDiscussion(discussion)} aria-label={`Delete discussion ${discussion.title}`}>
+                <Trash2 size={16} />
+                <span>Delete</span>
+              </button>
+            </article>
+          );
+        })}
       </section>
 
       {errorMessage && <p role="alert" style={{ color: 'var(--primary)' }}>{errorMessage}</p>}
