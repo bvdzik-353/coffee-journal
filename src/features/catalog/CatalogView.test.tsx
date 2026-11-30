@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CoffeeBean, Grinder } from '../../domain/types';
-import type { SharedGrinder } from '../../domain/communityCatalog';
+import type { SharedCoffeeBean, SharedGrinder } from '../../domain/communityCatalog';
 import { BeansView, GrindersView } from './CatalogView';
 
 afterEach(cleanup);
@@ -54,6 +54,7 @@ function renderGrinders(overrides: {
 
 function renderBeans(overrides: {
   coffees?: CoffeeBean[];
+  sharedBeans?: SharedCoffeeBean[];
   isCloudConfigured?: boolean;
   isSignedIn?: boolean;
   onSaveCoffee?: (bean: CoffeeBean) => Promise<void>;
@@ -64,6 +65,7 @@ function renderBeans(overrides: {
     <BeansView
       coffees={overrides.coffees ?? []}
       grinders={[]}
+      sharedBeans={overrides.sharedBeans ?? []}
       isCloudConfigured={overrides.isCloudConfigured ?? false}
       isSignedIn={overrides.isSignedIn ?? false}
       onSaveCoffee={overrides.onSaveCoffee ?? vi.fn().mockResolvedValue(undefined)}
@@ -84,7 +86,7 @@ describe('GrindersView layout', () => {
   it('shows community grinders, then your grinders, then the add form', () => {
     renderGrinders({ isCloudConfigured: true, isSignedIn: true });
 
-    const community = screen.getByText('Community grinders');
+    const community = screen.getByText('Community Grinders');
     const yourGrinders = screen.getByText(/Your Grinders \(0\)/);
     const addGrinder = screen.getByText('Add Grinder');
 
@@ -98,6 +100,40 @@ describe('GrindersView layout', () => {
     expect(screen.queryByText('Community grinders')).not.toBeInTheDocument();
     expect(screen.getByText(/Your Grinders \(0\)/)).toBeInTheDocument();
     expect(screen.getByText('Add Grinder')).toBeInTheDocument();
+  });
+});
+
+describe('BeansView layout', () => {
+  it('shows community beans, then saved beans, then add bean form', () => {
+    const sharedBean: SharedCoffeeBean = {
+      id: 'shared-bean-1',
+      name: 'Ethiopia Guji',
+      roaster: 'Sey Coffee',
+    };
+    renderBeans({
+      coffees: [],
+      sharedBeans: [sharedBean],
+      isCloudConfigured: true,
+      isSignedIn: true,
+    });
+
+    const community = screen.getByText('Community Beans');
+    const savedBeans = screen.getByText(/Saved Beans \(0\)/);
+    const addBean = screen.getByText('Add Coffee Bean');
+
+    expect(follows(community, savedBeans)).toBe(true);
+    expect(follows(savedBeans, addBean)).toBe(true);
+  });
+
+  it('hides community beans for guests', () => {
+    renderBeans({
+      isCloudConfigured: true,
+      isSignedIn: false,
+    });
+
+    expect(screen.queryByText('Community Beans')).not.toBeInTheDocument();
+    expect(screen.getByText(/Saved Beans \(0\)/)).toBeInTheDocument();
+    expect(screen.getByText('Add Coffee Bean')).toBeInTheDocument();
   });
 });
 

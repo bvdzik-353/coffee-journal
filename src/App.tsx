@@ -213,6 +213,7 @@ export function App() {
         <BeansView
           coffees={coffees}
           grinders={grinders}
+          sharedBeans={sharedBeans}
           isCloudConfigured={isCloudConfigured}
           isSignedIn={!!authUser}
           onSaveCoffee={handleSaveCoffee}

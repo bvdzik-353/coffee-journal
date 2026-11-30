@@ -7,7 +7,7 @@ import {
   getCoffeeBeanCommunityMissingFields,
 } from '../../domain/coffeeBean';
 import type { CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
-import type { SharedGrinder } from '../../domain/communityCatalog';
+import type { SharedCoffeeBean, SharedGrinder } from '../../domain/communityCatalog';
 import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
 import { ComboboxInput } from '../../ui/ComboboxInput';
 import { SearchFilter } from '../../ui/SearchFilter';
@@ -18,6 +18,7 @@ interface CatalogViewProps {
   coffees: CoffeeBean[];
   grinders: Grinder[];
   sharedGrinders?: SharedGrinder[];
+  sharedBeans?: SharedCoffeeBean[];
   isCloudConfigured?: boolean;
   isSignedIn?: boolean;
   onSaveCoffee: (bean: CoffeeBean) => Promise<void>;
@@ -132,6 +133,7 @@ function CatalogView({
   coffees,
   grinders,
   sharedGrinders = [],
+  sharedBeans = [],
   isCloudConfigured = false,
   isSignedIn = false,
   onSaveCoffee,
@@ -150,14 +152,20 @@ function CatalogView({
   const [grinderQuery, setGrinderQuery] = useState('');
 
   const [communityGrinderQuery, setCommunityGrinderQuery] = useState('');
-  const [selectedCommunityGrinderId, setSelectedCommunityGrinderId] = useState('');
   const [isCommunityDropdownOpen, setIsCommunityDropdownOpen] = useState(false);
   const [communityMessage, setCommunityMessage] = useState('');
+
+  const [communityBeanQuery, setCommunityBeanQuery] = useState('');
+  const [isCommunityBeanDropdownOpen, setIsCommunityBeanDropdownOpen] = useState(false);
+  const [communityBeanMessage, setCommunityBeanMessage] = useState('');
 
   const [submittingGrinderId, setSubmittingGrinderId] = useState<string | null>(null);
   const [submittedGrinderIds, setSubmittedGrinderIds] = useState<string[]>([]);
   const [grinderActionMessage, setGrinderActionMessage] = useState('');
   const [grinderActionError, setGrinderActionError] = useState('');
+
+  const [submittingBeanId, setSubmittingBeanId] = useState<string | null>(null);
+  const [submittedBeanIds, setSubmittedBeanIds] = useState<string[]>([]);
 
   const [formError, setFormError] = useState('');
 
@@ -248,6 +256,79 @@ function CatalogView({
       setGrinderActionMessage(`${getGrinderDisplayName(grinder)} submitted for community review.`);
     } catch (error) {
       setGrinderActionError(error instanceof Error ? error.message : 'Could not submit grinder.');
+    } finally {
+      setSubmittingGrinderId(null);
+    }
+  };
+
+  const filteredSharedBeans = sharedBeans.filter((bean) =>
+    bean.name.toLowerCase().includes(communityBeanQuery.toLowerCase()) ||
+    (bean.roaster ?? '').toLowerCase().includes(communityBeanQuery.toLowerCase())
+  );
+
+  const filteredSharedGrinders = sharedGrinders.filter((shared) =>
+    getGrinderDisplayName(shared).toLowerCase().includes(communityGrinderQuery.toLowerCase())
+  );
+
+  const handleAddCommunityBean = async (bean: SharedCoffeeBean) => {
+    const alreadyExists = coffees.some(
+      (c) => c.name.toLowerCase() === bean.name.trim().toLowerCase() && (c.roaster ?? '') === (bean.roaster ?? '')
+    );
+    if (alreadyExists) {
+      setCommunityBeanMessage('This bean is already in your list.');
+      return;
+    }
+    setSubmittingBeanId(bean.id);
+    setCommunityBeanMessage('');
+    try {
+      await onSaveCoffee({
+        id: crypto.randomUUID(),
+        name: bean.name.trim(),
+        roaster: bean.roaster?.trim() || undefined,
+        roastLevel: 'light',
+        process: '-',
+        variety: '-',
+        country: '-',
+        region: '-',
+        sourceUrl: undefined,
+        tastingNotes: ['-', '-'],
+        personalNotes: undefined,
+        createdAt: new Date().toISOString(),
+      });
+      setSubmittedBeanIds((current) => (current.includes(bean.id) ? current : [...current, bean.id]));
+      setCommunityBeanMessage(`${bean.name} added to your beans.`);
+      setCommunityBeanQuery('');
+      setIsCommunityBeanDropdownOpen(false);
+    } catch (error) {
+      setCommunityBeanMessage(error instanceof Error ? error.message : 'Could not add bean.');
+    } finally {
+      setSubmittingBeanId(null);
+    }
+  };
+
+  const handleAddCommunityGrinder = async (shared: SharedGrinder) => {
+    const alreadyExists = grinders.some((g) => grindersMatch(g, shared));
+    if (alreadyExists) {
+      setCommunityMessage('This grinder is already in your list.');
+      return;
+    }
+    setSubmittingGrinderId(shared.id);
+    setCommunityMessage('');
+    try {
+      await onSaveGrinder({
+        id: crypto.randomUUID(),
+        name: `${shared.brand} ${shared.model}`,
+        brand: shared.brand,
+        model: shared.model,
+        type: shared.type,
+        createdAt: new Date().toISOString(),
+      });
+      setSubmittedGrinderIds((current) => (current.includes(shared.id) ? current : [...current, shared.id]));
+      setCommunityMessage('Community grinder added to your grinders.');
+      setCommunityGrinderQuery('');
+      setIsCommunityDropdownOpen(false);
+    } catch (error) {
+      setCommunityMessage(error instanceof Error ? error.message : 'Could not add grinder.');
     } finally {
       setSubmittingGrinderId(null);
     }
@@ -404,205 +485,68 @@ function CatalogView({
 
       {view === 'beans' && (
         <>
-          <form className="card" onSubmit={handleAddBean} ref={beanFormRef}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
-          <CoffeeBeanIcon size={18} />
-          <span>{editingBean ? 'Edit Coffee Bean' : 'Add Coffee Bean'}</span>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
-          <label style={{ fontWeight: 600 }}>
-            Coffee Name *
-            <input
-              type="text"
-              required
-              placeholder="e.g. Ethiopia Guji"
-              className="input-field"
-              value={beanName}
-              onChange={(e) => setBeanName(e.target.value)}
-            />
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Roaster
-            <input
-              type="text"
-              placeholder="e.g. Sey Coffee"
-              className="input-field"
-              value={roaster}
-              onChange={(e) => setRoaster(e.target.value)}
-            />
-          </label>
-
-          <label style={{ fontWeight: 600 }}>
-            Roast Level
-            <select
-              className="input-field"
-              value={roastLevel}
-              onChange={(e) => setRoastLevel(e.target.value as RoastLevel)}
-            >
-              {ROAST_LEVEL_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-
-          <ComboboxInput
-            label="Process"
-            value={process}
-            options={processOptions}
-            onChange={setProcess}
-            placeholder="e.g. Washed, Natural"
-          />
-
-          <ComboboxInput
-            label="Variety"
-            value={variety}
-            options={varietyOptions}
-            onChange={setVariety}
-            placeholder="e.g. 74110, Gesha"
-          />
-
-          <ComboboxInput
-            label="Country"
-            value={country}
-            options={countryOptions}
-            onChange={setCountry}
-            placeholder="e.g. Ethiopia"
-          />
-
-          <ComboboxInput
-            label="Region"
-            value={region}
-            options={regionOptions}
-            onChange={setRegion}
-            placeholder="e.g. Guji"
-          />
-
-          <label style={{ fontWeight: 600 }}>
-            Coffee Link (optional)
-            <input
-              type="url"
-              placeholder="https://..."
-              className="input-field"
-              value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
-            />
-          </label>
-        </div>
-
-        <div style={{ marginTop: '0.9rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 600 }}>Tasting Notes</span>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={addTastingNote}
-              disabled={tastingNotes.length >= MAX_TASTING_NOTES}
-            >
-              <Plus size={16} />
-              <span>Add note</span>
-            </button>
-          </div>
-          <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
-            {tastingNotes.map((note, index) => (
-              <div key={note.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {isCloudConfigured && isSignedIn && (
+            <div className="card" style={{ marginBottom: '0.75rem' }}>
+              <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Community Beans</div>
+              <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
                 <input
                   type="text"
                   className="input-field"
-                  maxLength={60}
-                  placeholder={index === 0 ? 'e.g. jasmine' : 'e.g. peach'}
-                  aria-label={`Tasting note ${index + 1}`}
-                  value={note.value}
-                  onChange={(e) => updateTastingNote(note.id, e.target.value)}
+                  placeholder="Search community beans..."
+                  value={communityBeanQuery}
+                  onFocus={() => setIsCommunityBeanDropdownOpen(true)}
+                  onChange={(e) => {
+                    setCommunityBeanQuery(e.target.value);
+                    setIsCommunityBeanDropdownOpen(true);
+                  }}
+                  onBlur={() => setTimeout(() => setIsCommunityBeanDropdownOpen(false), 150)}
                 />
-                {tastingNotes.length > MIN_TASTING_NOTES && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    aria-label={`Remove tasting note ${index + 1}`}
-                    onClick={() => removeTastingNote(note.id)}
+                {isCommunityBeanDropdownOpen && (
+                  <div
+                    className="card"
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      right: 0,
+                      zIndex: 10,
+                      maxHeight: '220px',
+                      overflowY: 'auto',
+                      padding: '0.25rem',
+                    }}
                   >
-                    <Trash2 size={16} />
-                  </button>
+                    {filteredSharedBeans.map((bean) => (
+                      <button
+                        key={bean.id}
+                        type="button"
+                        className="btn-secondary"
+                        style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '0.25rem' }}
+                        disabled={submittingBeanId === bean.id || submittedBeanIds.includes(bean.id)}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          void handleAddCommunityBean(bean);
+                          setIsCommunityBeanDropdownOpen(false);
+                        }}
+                      >
+                        {submittingBeanId === bean.id
+                          ? 'Adding…'
+                          : submittedBeanIds.includes(bean.id)
+                            ? 'Already in your beans'
+                            : `${bean.name}${bean.roaster ? ` • ${bean.roaster}` : ''}`}
+                      </button>
+                    ))}
+                    {filteredSharedBeans.length === 0 && (
+                      <div style={{ color: 'var(--text-muted)', padding: '0.5rem' }}>No matching beans.</div>
+                    )}
+                  </div>
                 )}
               </div>
-            ))}
-          </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
-            Add 2–5 tasting notes. For a community submission use "-" where a value is not known.
-          </div>
-        </div>
-
-        <label style={{ display: 'block', fontWeight: 600, marginTop: '0.9rem' }}>
-          Personal Notes
-          <textarea
-            className="input-field"
-            rows={3}
-            maxLength={1000}
-            placeholder="Private notes about this coffee"
-            value={personalNotes}
-            onChange={(e) => setPersonalNotes(e.target.value)}
-          />
-        </label>
-
-        {editingBean && (
-          <p style={{ margin: '0 0 0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            Changes are saved to your beans only; the community listing is not updated.
-          </p>
-        )}
-
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.9rem' }}>
-          <button type="submit" className="btn-primary" disabled={isSubmittingBean}>
-            {editingBean ? (
-              <>
-                <Pencil size={18} />
-                <span>Save changes</span>
-              </>
-            ) : (
-              <>
-                <Plus size={18} />
-                <span>Save Coffee</span>
-              </>
-            )}
-          </button>
-          {editingBean && (
-            <button type="button" className="btn-secondary" onClick={handleCancelEdit} disabled={isSubmittingBean}>
-              Cancel
-            </button>
+              {communityBeanMessage && (
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>{communityBeanMessage}</div>
+              )}
+            </div>
           )}
-          {!editingBean && isCloudConfigured && (
-            isSignedIn ? (
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={isSubmittingBean || !onSubmitCoffeeToCommunity}
-                onClick={() => void handleSubmitBeanToCommunity()}
-              >
-                <Send size={18} />
-                <span>{isSubmittingBean ? 'Submitting…' : 'Save & add to Community'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onRequestSignIn?.()}
-              >
-                <LogIn size={18} />
-                <span>Sign in to submit</span>
-              </button>
-            )
-          )}
-        </div>
-
-        {beanActionMessage && (
-          <div role="status" style={{ fontSize: '0.88rem', color: 'var(--accent)', marginTop: '0.5rem' }}>
-            {beanActionMessage}
-          </div>
-        )}
-      </form>
-
-      <div className="card">
+          <div className="card">
         <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Saved Beans ({filteredBeans.length}{beanQuery.trim() ? ` / ${coffees.length}` : ''})</div>
         <SearchFilter
           label="Search beans"
@@ -688,6 +632,204 @@ function CatalogView({
           })
         )}
           </div>
+
+          <form className="card" onSubmit={handleAddBean} ref={beanFormRef}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
+              <CoffeeBeanIcon size={18} />
+              <span>{editingBean ? 'Edit Coffee Bean' : 'Add Coffee Bean'}</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+              <label style={{ fontWeight: 600 }}>
+                Coffee Name *
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Ethiopia Guji"
+                  className="input-field"
+                  value={beanName}
+                  onChange={(e) => setBeanName(e.target.value)}
+                />
+              </label>
+
+              <label style={{ fontWeight: 600 }}>
+                Roaster
+                <input
+                  type="text"
+                  placeholder="e.g. Sey Coffee"
+                  className="input-field"
+                  value={roaster}
+                  onChange={(e) => setRoaster(e.target.value)}
+                />
+              </label>
+
+              <label style={{ fontWeight: 600 }}>
+                Roast Level
+                <select
+                  className="input-field"
+                  value={roastLevel}
+                  onChange={(e) => setRoastLevel(e.target.value as RoastLevel)}
+                >
+                  {ROAST_LEVEL_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+
+              <ComboboxInput
+                label="Process"
+                value={process}
+                options={processOptions}
+                onChange={setProcess}
+                placeholder="e.g. Washed, Natural"
+              />
+
+              <ComboboxInput
+                label="Variety"
+                value={variety}
+                options={varietyOptions}
+                onChange={setVariety}
+                placeholder="e.g. 74110, Gesha"
+              />
+
+              <ComboboxInput
+                label="Country"
+                value={country}
+                options={countryOptions}
+                onChange={setCountry}
+                placeholder="e.g. Ethiopia"
+              />
+
+              <ComboboxInput
+                label="Region"
+                value={region}
+                options={regionOptions}
+                onChange={setRegion}
+                placeholder="e.g. Guji"
+              />
+
+              <label style={{ fontWeight: 600 }}>
+                Coffee Link (optional)
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  className="input-field"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div style={{ marginTop: '0.9rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 600 }}>Tasting Notes</span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={addTastingNote}
+                  disabled={tastingNotes.length >= MAX_TASTING_NOTES}
+                >
+                  <Plus size={16} />
+                  <span>Add note</span>
+                </button>
+              </div>
+              <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
+                {tastingNotes.map((note, index) => (
+                  <div key={note.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input
+                      type="text"
+                      className="input-field"
+                      maxLength={60}
+                      placeholder={index === 0 ? 'e.g. jasmine' : 'e.g. peach'}
+                      aria-label={`Tasting note ${index + 1}`}
+                      value={note.value}
+                      onChange={(e) => updateTastingNote(note.id, e.target.value)}
+                    />
+                    {tastingNotes.length > MIN_TASTING_NOTES && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        aria-label={`Remove tasting note ${index + 1}`}
+                        onClick={() => removeTastingNote(note.id)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
+                Add 2–5 tasting notes. For a community submission use "-" where a value is not known.
+              </div>
+            </div>
+
+            <label style={{ display: 'block', fontWeight: 600, marginTop: '0.9rem' }}>
+              Personal Notes
+              <textarea
+                className="input-field"
+                rows={3}
+                maxLength={1000}
+                placeholder="Private notes about this coffee"
+                value={personalNotes}
+                onChange={(e) => setPersonalNotes(e.target.value)}
+              />
+            </label>
+
+            {editingBean && (
+              <p style={{ margin: '0 0 0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                Changes are saved to your beans only; the community listing is not updated.
+              </p>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.9rem' }}>
+              <button type="submit" className="btn-primary" disabled={isSubmittingBean}>
+                {editingBean ? (
+                  <>
+                    <Pencil size={18} />
+                    <span>Save changes</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus size={18} />
+                    <span>Save Coffee</span>
+                  </>
+                )}
+              </button>
+              {editingBean && (
+                <button type="button" className="btn-secondary" onClick={handleCancelEdit} disabled={isSubmittingBean}>
+                  Cancel
+                </button>
+              )}
+              {!editingBean && isCloudConfigured && (
+                isSignedIn ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={isSubmittingBean || !onSubmitCoffeeToCommunity}
+                    onClick={() => void handleSubmitBeanToCommunity()}
+                  >
+                    <Send size={18} />
+                    <span>{isSubmittingBean ? 'Submitting…' : 'Save & add to Community'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => onRequestSignIn?.()}
+                  >
+                    <LogIn size={18} />
+                    <span>Sign in to submit</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            {beanActionMessage && (
+              <div role="status" style={{ fontSize: '0.88rem', color: 'var(--accent)', marginTop: '0.5rem' }}>
+                {beanActionMessage}
+              </div>
+            )}
+          </form>
         </>
       )}
 
@@ -695,7 +837,7 @@ function CatalogView({
         <>
           {isCloudConfigured && isSignedIn && (
             <div className="card" style={{ marginBottom: '0.75rem' }}>
-              <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Community grinders</div>
+              <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Community Grinders</div>
               <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
                 <input
                   type="text"
@@ -705,7 +847,6 @@ function CatalogView({
                   onFocus={() => setIsCommunityDropdownOpen(true)}
                   onChange={(e) => {
                     setCommunityGrinderQuery(e.target.value);
-                    setSelectedCommunityGrinderId('');
                     setIsCommunityDropdownOpen(true);
                   }}
                   onBlur={() => setTimeout(() => setIsCommunityDropdownOpen(false), 150)}
@@ -724,27 +865,31 @@ function CatalogView({
                       padding: '0.25rem',
                     }}
                   >
-                    {sharedGrinders
-                      .filter((shared) =>
-                        getGrinderDisplayName(shared).toLowerCase().includes(communityGrinderQuery.toLowerCase())
-                      )
-                      .map((shared) => (
+                    {filteredSharedGrinders.map((shared) => {
+                      const alreadyExists = grinders.some((g) => grindersMatch(g, shared));
+                      const isSubmitting = submittingGrinderId === shared.id;
+                      const isSubmitted = submittedGrinderIds.includes(shared.id);
+                      return (
                         <button
                           key={shared.id}
                           type="button"
                           className="btn-secondary"
                           style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '0.25rem' }}
+                          disabled={isSubmitting || isSubmitted || alreadyExists}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
-                            setSelectedCommunityGrinderId(shared.id);
-                            setCommunityGrinderQuery(getGrinderDisplayName(shared));
+                            void handleAddCommunityGrinder(shared);
                             setIsCommunityDropdownOpen(false);
-                            setCommunityMessage('');
                           }}
                         >
-                          {getGrinderDisplayName(shared)} ({shared.type})
+                          {isSubmitting
+                            ? 'Adding…'
+                            : isSubmitted || alreadyExists
+                              ? 'Already in your grinders'
+                              : `Add ${getGrinderDisplayName(shared)}`}
                         </button>
-                      ))}
+                      );
+                    })}
                     {sharedGrinders.filter((shared) =>
                       getGrinderDisplayName(shared).toLowerCase().includes(communityGrinderQuery.toLowerCase())
                     ).length === 0 && (
@@ -753,38 +898,6 @@ function CatalogView({
                   </div>
                 )}
               </div>
-              {selectedCommunityGrinderId && (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={async () => {
-                    const selected = sharedGrinders.find((g) => g.id === selectedCommunityGrinderId);
-                    if (!selected) return;
-                    const alreadyExists = grinders.some((g) => grindersMatch(g, selected));
-                    if (alreadyExists) {
-                      setCommunityMessage('This grinder is already in your list.');
-                      return;
-                    }
-                    try {
-                      await onSaveGrinder({
-                        id: crypto.randomUUID(),
-                        name: `${selected.brand} ${selected.model}`,
-                        brand: selected.brand,
-                        model: selected.model,
-                        type: selected.type,
-                        createdAt: new Date().toISOString(),
-                      });
-                      setCommunityMessage('Community grinder added to your grinders.');
-                      setSelectedCommunityGrinderId('');
-                      setCommunityGrinderQuery('');
-                    } catch (error) {
-                      setCommunityMessage(error instanceof Error ? error.message : 'Could not add grinder.');
-                    }
-                  }}
-                >
-                  Add to my grinders
-                </button>
-              )}
               {communityMessage && (
                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>{communityMessage}</div>
               )}

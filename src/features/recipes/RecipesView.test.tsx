@@ -37,6 +37,30 @@ function renderView(opts: { recipes?: BrewRecipe[]; communityRecipes?: BrewRecip
   return { onSaveRecipe };
 }
 
+function follows(node: HTMLElement, other: HTMLElement): boolean {
+  return Boolean(node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+describe('RecipesView layout', () => {
+  it('shows community recipes, then built-in recipes, then your recipes, then add recipe form', () => {
+    const communityRecipe: BrewRecipe = { ...customRecipe, id: 'community-1', name: 'Community Recipe' };
+    const builtInRecipe: BrewRecipe = { ...customRecipe, id: 'builtin-1', name: 'Built In Recipe', isBuiltIn: true };
+    renderView({
+      recipes: [builtInRecipe],
+      communityRecipes: [communityRecipe],
+    });
+
+    const community = screen.getByRole('heading', { name: /Community Recipes/ });
+    const builtIn = screen.getByRole('heading', { name: /Built-in Recipes/ });
+    const yourRecipes = screen.getByRole('heading', { name: /Your Recipes/ });
+    const addRecipe = screen.getByText(/Add Recipe/);
+
+    expect(follows(community, builtIn)).toBe(true);
+    expect(follows(builtIn, yourRecipes)).toBe(true);
+    expect(follows(yourRecipes, addRecipe)).toBe(true);
+  });
+});
+
 describe('RecipesView recipe preview', () => {
   it('shows full recipe details for a custom recipe', async () => {
     const user = userEvent.setup();
