@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Cog, LogIn, Plus, Send, Trash2 } from 'lucide-react';
+import { Cog, LogIn, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { getGrinderDisplayName } from '../../domain/grinders';
 import {
   ROAST_LEVEL_OPTIONS,
@@ -168,7 +168,9 @@ function CatalogView({
   const [tastingNotes, setTastingNotes] = useState<TastingNoteField[]>(createInitialTastingNotes);
   const [isSubmittingBean, setIsSubmittingBean] = useState(false);
   const [beanActionMessage, setBeanActionMessage] = useState('');
+  const [editingBean, setEditingBean] = useState<CoffeeBean | null>(null);
   const beanDraftIdRef = useRef<string | null>(null);
+  const beanFormRef = useRef<HTMLFormElement>(null);
 
   const processOptions = withSavedOptions(
     BASE_PROCESS_OPTIONS,
@@ -234,7 +236,7 @@ function CatalogView({
     return beanDraftIdRef.current;
   };
 
-  const buildBean = (id: string): CoffeeBean => ({
+  const buildBean = (id: string, createdAt: string): CoffeeBean => ({
     id,
     name: beanName.trim(),
     roaster: roaster.trim() || undefined,
@@ -246,7 +248,7 @@ function CatalogView({
     sourceUrl: sourceUrl.trim() || undefined,
     tastingNotes: tastingNotes.map((note) => note.value.trim()).filter(Boolean),
     personalNotes: personalNotes.trim() || undefined,
-    createdAt: new Date().toISOString(),
+    createdAt,
   });
 
   const resetBeanForm = () => {
@@ -260,6 +262,7 @@ function CatalogView({
     setSourceUrl('');
     setPersonalNotes('');
     setTastingNotes(createInitialTastingNotes());
+    setEditingBean(null);
     beanDraftIdRef.current = null;
   };
 
@@ -281,6 +284,39 @@ function CatalogView({
     );
   };
 
+  const handleCancelEdit = () => {
+    resetBeanForm();
+    setFormError('');
+    setBeanActionMessage('');
+  };
+
+  const handleEditBean = (bean: CoffeeBean) => {
+    setEditingBean(bean);
+    setBeanName(bean.name);
+    setRoaster(bean.roaster ?? '');
+    setRoastLevel(bean.roastLevel ?? 'light');
+    setProcess(bean.process ?? '');
+    setVariety(bean.variety ?? '');
+    setCountry(bean.country ?? '');
+    setRegion(bean.region ?? '');
+    setSourceUrl(bean.sourceUrl ?? '');
+    setPersonalNotes(bean.personalNotes ?? '');
+
+    const values =
+      bean.tastingNotes.length > 0 ? [...bean.tastingNotes] : ['', ''];
+    while (values.length < MIN_TASTING_NOTES) values.push('');
+    setTastingNotes(values.map((value) => ({ id: crypto.randomUUID(), value })));
+
+    setFormError('');
+    setBeanActionMessage('');
+    beanDraftIdRef.current = null;
+    try {
+      beanFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch {
+      // scrolling is best-effort (e.g. not implemented in jsdom)
+    }
+  };
+
   const handleAddBean = async (e: FormEvent) => {
     e.preventDefault();
     if (!beanName.trim()) {
@@ -288,11 +324,15 @@ function CatalogView({
       return;
     }
 
+    const wasEditing = Boolean(editingBean);
+    const id = editingBean?.id ?? getBeanDraftId();
+    const createdAt = editingBean?.createdAt ?? new Date().toISOString();
+
     try {
-      await onSaveCoffee(buildBean(getBeanDraftId()));
+      await onSaveCoffee(buildBean(id, createdAt));
       resetBeanForm();
       setFormError('');
-      setBeanActionMessage('Coffee bean saved.');
+      setBeanActionMessage(wasEditing ? 'Coffee bean updated.' : 'Coffee bean saved.');
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not save coffee bean.');
     }
@@ -300,12 +340,13 @@ function CatalogView({
 
   const handleSubmitBeanToCommunity = async () => {
     if (!onSubmitCoffeeToCommunity) return;
+    if (editingBean) return;
     if (!beanName.trim()) {
       setFormError('Coffee Name is required.');
       return;
     }
 
-    const bean = buildBean(getBeanDraftId());
+    const bean = buildBean(getBeanDraftId(), new Date().toISOString());
     const missingFields = getCoffeeBeanCommunityMissingFields(bean);
     setBeanActionMessage('');
     if (missingFields.length > 0) {
@@ -341,10 +382,10 @@ function CatalogView({
 
       {view === 'beans' && (
         <>
-          <form className="card" onSubmit={handleAddBean}>
+          <form className="card" onSubmit={handleAddBean} ref={beanFormRef}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
           <CoffeeBeanIcon size={18} />
-          <span>Add Coffee Bean</span>
+          <span>{editingBean ? 'Edit Coffee Bean' : 'Add Coffee Bean'}</span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
@@ -483,12 +524,32 @@ function CatalogView({
           />
         </label>
 
+        {editingBean && (
+          <p style={{ margin: '0 0 0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+            Changes are saved to your beans only; the community listing is not updated.
+          </p>
+        )}
+
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.9rem' }}>
           <button type="submit" className="btn-primary" disabled={isSubmittingBean}>
-            <Plus size={18} />
-            <span>Save Coffee</span>
+            {editingBean ? (
+              <>
+                <Pencil size={18} />
+                <span>Save changes</span>
+              </>
+            ) : (
+              <>
+                <Plus size={18} />
+                <span>Save Coffee</span>
+              </>
+            )}
           </button>
-          {isCloudConfigured && (
+          {editingBean && (
+            <button type="button" className="btn-secondary" onClick={handleCancelEdit} disabled={isSubmittingBean}>
+              Cancel
+            </button>
+          )}
+          {!editingBean && isCloudConfigured && (
             isSignedIn ? (
               <button
                 type="button"
@@ -569,14 +630,27 @@ function CatalogView({
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => void onDeleteCoffee(bean.id)}
-                  aria-label={`Delete ${bean.name}`}
-                >
-                  <Trash2 size={16} />
-                </button>
+                <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => handleEditBean(bean)}
+                    aria-label={`Edit ${bean.name}`}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      if (editingBean?.id === bean.id) handleCancelEdit();
+                      void onDeleteCoffee(bean.id);
+                    }}
+                    aria-label={`Delete ${bean.name}`}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               </div>
             );
           })

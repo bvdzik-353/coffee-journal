@@ -263,4 +263,87 @@ describe('BeansView form', () => {
     expect(onSubmitCoffeeToCommunity).toHaveBeenCalledWith(savedBean);
     expect(await screen.findByText(/submitted for community review/i)).toBeInTheDocument();
   });
+
+  it('edits a saved bean locally without updating community', async () => {
+    const user = userEvent.setup();
+    const onSaveCoffee = vi.fn().mockResolvedValue(undefined);
+    const onSubmitCoffeeToCommunity = vi.fn().mockResolvedValue(undefined);
+    const sampleBean: CoffeeBean = {
+      id: 'bean-1',
+      name: 'Ethiopia Guji',
+      roaster: 'Sey Coffee',
+      roastLevel: 'light',
+      process: 'Washed',
+      variety: '74110',
+      country: 'Ethiopia',
+      region: 'Guji',
+      sourceUrl: 'https://example.com/coffee',
+      tastingNotes: ['jasmine', 'peach'],
+      personalNotes: 'Buy again',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    renderBeans({
+      coffees: [sampleBean],
+      isCloudConfigured: true,
+      isSignedIn: true,
+      onSaveCoffee,
+      onSubmitCoffeeToCommunity,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Ethiopia Guji' }));
+
+    expect(screen.getByText('Edit Coffee Bean')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Coffee Name/)).toHaveValue('Ethiopia Guji');
+    expect(screen.getByLabelText('Roaster')).toHaveValue('Sey Coffee');
+    expect(screen.getByLabelText('Roast Level')).toHaveValue('light');
+    expect(screen.getByLabelText('Process')).toHaveValue('Washed');
+    expect(screen.getByLabelText('Variety')).toHaveValue('74110');
+    expect(screen.getByLabelText('Country')).toHaveValue('Ethiopia');
+    expect(screen.getByLabelText('Region')).toHaveValue('Guji');
+    expect(screen.getByLabelText('Coffee Link (optional)')).toHaveValue('https://example.com/coffee');
+    expect(screen.getByLabelText('Tasting note 1')).toHaveValue('jasmine');
+    expect(screen.getByLabelText('Tasting note 2')).toHaveValue('peach');
+    expect(screen.getByLabelText('Personal Notes')).toHaveValue('Buy again');
+    expect(screen.queryByRole('button', { name: /Save & add to Community/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign in to submit/i })).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/Coffee Name/));
+    await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Supremo');
+    await user.click(screen.getByRole('button', { name: /Save changes/i }));
+
+    await waitFor(() => expect(onSaveCoffee).toHaveBeenCalledTimes(1));
+    expect(onSaveCoffee).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'bean-1',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        name: 'Ethiopia Supremo',
+        roaster: 'Sey Coffee',
+        region: 'Guji',
+        tastingNotes: ['jasmine', 'peach'],
+        personalNotes: 'Buy again',
+      })
+    );
+    expect(onSubmitCoffeeToCommunity).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Coffee bean updated/i)).toBeInTheDocument();
+  });
+
+  it('cancels editing and returns to add mode', async () => {
+    const user = userEvent.setup();
+    const sampleBean: CoffeeBean = {
+      id: 'bean-1',
+      name: 'Ethiopia Guji',
+      tastingNotes: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    renderBeans({ coffees: [sampleBean] });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Ethiopia Guji' }));
+    expect(screen.getByText('Edit Coffee Bean')).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    expect(screen.getByText('Add Coffee Bean')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Coffee Name/)).toHaveValue('');
+  });
 });
