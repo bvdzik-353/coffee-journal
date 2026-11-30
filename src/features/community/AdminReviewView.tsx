@@ -427,11 +427,11 @@ export function AdminReviewView() {
     return matchesQuery(discussionQuery, discussion.title, discussion.body, ...replies.map((reply) => reply.body));
   });
 
-  if (!supabase) return <div className="card">Cloud configuration is required for catalog review.</div>;
+  if (!supabase) return <div className="card">Cloud configuration is required for admin review.</div>;
 
   return (
     <div>
-      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Catalog Review</h1>
+      <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Admin Review</h1>
       <p className="card">Only entries approved here are visible in the shared catalog. Database policies enforce admin access.</p>
 
       <section className="card">
@@ -629,7 +629,7 @@ export function AdminReviewView() {
                     </label>
                   </div>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedMethod}>
+                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedMethod()}>
                       <Check size={16} />
                       <span>Save Changes</span>
                     </button>
@@ -689,7 +689,7 @@ export function AdminReviewView() {
                     </label>
                   </div>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedBean}>
+                    <button type="button" className="btn-primary" disabled={isSavingEntry} onClick={() => void handleSaveEditedBean()}>
                       <Check size={16} />
                       <span>Save Changes</span>
                     </button>
