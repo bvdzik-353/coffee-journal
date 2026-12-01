@@ -260,7 +260,7 @@ export function RecipesView({
   };
 
   return (
-    <div>
+    <div className="recipes-view">
       <h1 style={{ marginTop: 0, fontSize: '1.45rem' }}>Recipes</h1>
       {actionMessage && <p role="status" style={{ color: 'var(--accent)' }}>{actionMessage}</p>}
       {actionError && <p role="alert" style={{ color: 'var(--primary)' }}>{actionError}</p>}
@@ -282,14 +282,14 @@ export function RecipesView({
           const added = isCommunityAdded(recipe);
           return (
             <article className="recipe-list-item" key={recipe.id}>
-              <div>
+              <div className="recipe-list-content">
                 <strong>{recipe.name}</strong>
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                   {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
                 </div>
                 {expandedCommunityId === recipe.id && <RecipeDetails recipe={recipe} methodName={methodName} />}
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div className="recipe-list-actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn-secondary"
@@ -319,14 +319,17 @@ export function RecipesView({
           <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
         ) : filteredBuiltInRecipes.map((recipe) => (
           <article className="recipe-list-item" key={recipe.id}>
-            <div>
+            <div className="recipe-list-content">
               <strong>{recipe.name}</strong>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                 {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
               {expandedBuiltInId === recipe.id && <RecipeDetails recipe={recipe} methodName={methodName} />}
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div
+              className="recipe-list-actions recipe-list-actions-centered"
+              style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}
+            >
               <button
                 type="button"
                 className="btn-secondary"
@@ -360,14 +363,14 @@ export function RecipesView({
           <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
         ) : filteredCustomRecipes.map((recipe) => (
           <article className="recipe-list-item" key={recipe.id}>
-            <div>
+            <div className="recipe-list-content">
               <strong>{recipe.name}</strong>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                 {[brewMethods.find((item) => item.id === recipe.method)?.name ?? recipe.method, recipe.author, `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`].filter(Boolean).join(' • ')}
               </div>
               {expandedCustomId === recipe.id && <RecipeDetails recipe={recipe} methodName={methodName} />}
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="recipe-list-actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn-secondary"
@@ -462,7 +465,7 @@ export function RecipesView({
           </fieldset>
         ))}
 
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+        <div className="recipe-form-actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
           <button
             type="button"
             className="btn-secondary"
