@@ -61,6 +61,7 @@ npx vitest run src/domain/timer.test.ts  # single test file
 ## Definition of Done
 
 Before finishing any task, run: `npm run lint`, `npm test`, `npm run build` — all must pass.
+- Always run `npm test` for every task; do not skip tests based on the change seeming small or low-risk.
 If a new SQL migration was added, state which file to run in the Supabase SQL Editor.
 - Re-run all checks after any change.
 
