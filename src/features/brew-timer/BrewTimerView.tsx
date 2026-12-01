@@ -111,6 +111,7 @@ export function BrewTimerView({
   const [doseError, setDoseError] = useState<string>('');
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [hasStartedTimer, setHasStartedTimer] = useState<boolean>(false);
   /** Per-brew water temperature [°C]; defaults to recipe waterTempC, user-adjustable in brew stage. */
   const [waterTempC, setWaterTempC] = useState<number | undefined>(orderedRecipes[0]?.waterTempC);
   const [showSteps, setShowSteps] = useState<boolean>(false);
@@ -158,6 +159,7 @@ export function BrewTimerView({
     timerStartedAtRef.current = null;
     elapsedBeforeStartRef.current = 0;
     setIsRunning(false);
+    setHasStartedTimer(false);
     setElapsedSec(0);
     setSavedNotice(false);
     setSaveError('');
@@ -182,7 +184,7 @@ export function BrewTimerView({
 
   /** Nudge measured total time [s]. Only available when the timer is not running. */
   const adjustTime = (deltaSec: number) => {
-    if (isRunning) return;
+    if (isRunning || !hasStartedTimer) return;
     setElapsedSec((current) => {
       const next = Math.max(0, Math.round((current + deltaSec) * 10) / 10);
       elapsedBeforeStartRef.current = next;
@@ -288,6 +290,7 @@ export function BrewTimerView({
     }
 
     timerStartedAtRef.current = performance.now() - elapsedBeforeStartRef.current * 1000;
+    setHasStartedTimer(true);
     setIsRunning(true);
   };
 
@@ -491,29 +494,31 @@ export function BrewTimerView({
       <div className="card" style={{ textAlign: 'center' }}>
         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Total Time</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', margin: '0.25rem 0' }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            aria-label="Decrease time"
-            disabled={isRunning}
-            onClick={() => adjustTime(-TIME_STEP_SEC)}
-            style={{ padding: '0.45rem' }}
-          >
-            <Minus size={18} />
-          </button>
+          {hasStartedTimer && !isRunning && (
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-label="Decrease time"
+              onClick={() => adjustTime(-TIME_STEP_SEC)}
+              style={{ padding: '0.45rem' }}
+            >
+              <Minus size={18} />
+            </button>
+          )}
           <div style={{ fontSize: '3rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: '6rem' }}>
             {formatTime(elapsedSec)}
           </div>
-          <button
-            type="button"
-            className="btn-secondary"
-            aria-label="Increase time"
-            disabled={isRunning}
-            onClick={() => adjustTime(TIME_STEP_SEC)}
-            style={{ padding: '0.45rem' }}
-          >
-            <Plus size={18} />
-          </button>
+          {hasStartedTimer && !isRunning && (
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-label="Increase time"
+              onClick={() => adjustTime(TIME_STEP_SEC)}
+              style={{ padding: '0.45rem' }}
+            >
+              <Plus size={18} />
+            </button>
+          )}
         </div>
 
         <div

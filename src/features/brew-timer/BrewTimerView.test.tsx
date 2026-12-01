@@ -129,17 +129,22 @@ describe('BrewTimerView flow', () => {
     expect(screen.queryByRole('group', { name: 'Your recipes' })).not.toBeInTheDocument();
   });
 
-  it('adjusts total time with +/- buttons and saves corrected totalTimeSec when timer is stopped', async () => {
+  it('shows time adjustments only after the brew stops and saves corrected totalTimeSec', async () => {
     const user = userEvent.setup();
     const { onSaveBrew } = renderBrewView();
 
     await user.click(screen.getByRole('button', { name: /Skip/i }));
 
-    // time editing disabled while running
+    expect(screen.queryByRole('button', { name: /Increase time/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decrease time/i })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Start Brew/i }));
-    expect(screen.getByRole('button', { name: /Increase time/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Decrease time/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Increase time/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decrease time/i })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Pause/i }));
+    expect(screen.getByRole('button', { name: /Increase time/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Decrease time/i })).toBeInTheDocument();
 
     // +1s / -1s nudges
     await user.click(screen.getByRole('button', { name: /Increase time/i }));
@@ -151,6 +156,10 @@ describe('BrewTimerView flow', () => {
     expect(onSaveBrew).toHaveBeenCalledTimes(1);
     const entry = onSaveBrew.mock.calls[0][0];
     expect(entry.totalTimeSec).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: /Reset/i }));
+    expect(screen.queryByRole('button', { name: /Increase time/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decrease time/i })).not.toBeInTheDocument();
   });
 
   it('shows recipe water temperature, allows 0.5°C adjustments, saves waterTempC', async () => {
