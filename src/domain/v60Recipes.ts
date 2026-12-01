@@ -16,7 +16,7 @@ export const V60_RECIPES: BrewRecipe[] = [
     isBuiltIn: true,
     baseCoffeeGrams: 15,
     baseWaterGrams: 250,
-    waterTempC: 95,
+    waterTempC: 100,
     steps: [
       {
         id: 'bloom',
@@ -75,7 +75,7 @@ export const V60_RECIPES: BrewRecipe[] = [
     isBuiltIn: true,
     baseCoffeeGrams: 30,
     baseWaterGrams: 500,
-    waterTempC: 95,
+    waterTempC: 100,
     steps: [
       {
         id: 'bloom',
@@ -126,7 +126,8 @@ export const V60_RECIPES: BrewRecipe[] = [
     isBuiltIn: true,
     baseCoffeeGrams: 15,
     baseWaterGrams: 225,
-    waterTempC: 93,
+    waterTempC: 95,
+    waterTempRangeC: { min: 93, max: 96 },
     steps: [
       {
         id: 'bloom-1',
@@ -169,7 +170,8 @@ export const V60_RECIPES: BrewRecipe[] = [
     isBuiltIn: true,
     baseCoffeeGrams: 30,
     baseWaterGrams: 450,
-    waterTempC: 93,
+    waterTempC: 86,
+    waterTempRangeC: { min: 85, max: 88 },
     steps: [
       {
         id: 'bloom-1',

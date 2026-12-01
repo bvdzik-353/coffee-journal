@@ -47,6 +47,21 @@ function isOptionalFiniteNumber(value: unknown): boolean {
   return value === undefined || (typeof value === 'number' && Number.isFinite(value));
 }
 
+function isOptionalWaterTempRange(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value)) return false;
+  const { min, max } = value;
+  return (
+    typeof min === 'number' &&
+    Number.isFinite(min) &&
+    typeof max === 'number' &&
+    Number.isFinite(max) &&
+    min >= 0 &&
+    min <= max &&
+    max <= 100
+  );
+}
+
 function isBrewLogEntry(value: unknown): value is LegacyBrewLogEntry {
   if (!isRecord(value)) return false;
   const rating = value.rating;
@@ -160,6 +175,7 @@ function isBrewRecipe(value: unknown): value is BrewRecipe {
     typeof value.baseWaterGrams === 'number' &&
     Number.isFinite(value.baseWaterGrams) &&
     isOptionalFiniteNumber(value.waterTempC) &&
+    isOptionalWaterTempRange(value.waterTempRangeC) &&
     isOptionalString(value.communityEntryId) &&
     isOptionalString(value.copiedFromRecipeId) &&
     Array.isArray(value.steps) &&

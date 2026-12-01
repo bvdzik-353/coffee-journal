@@ -23,6 +23,7 @@ export interface BrewRecipe {
   baseCoffeeGrams: number;
   baseWaterGrams: number;
   waterTempC?: number;
+  waterTempRangeC?: { min: number; max: number };
   steps: BrewStep[];
   /** When set, this local recipe is a copy added from a community catalog entry with this id. */
   communityEntryId?: string;

@@ -13,6 +13,21 @@ describe('built-in recipes', () => {
     }
   });
 
+  it('uses the requested default temperatures and recommendation ranges', () => {
+    const recipesById = new Map(DEFAULT_RECIPES.map((recipe) => [recipe.id, recipe]));
+
+    expect(recipesById.get('builtin-hoffmann-1cup-15g')).toMatchObject({ waterTempC: 100 });
+    expect(recipesById.get('builtin-hoffmann-30g')).toMatchObject({ waterTempC: 100 });
+    expect(recipesById.get('builtin-hendrick-one-and-done')).toMatchObject({
+      waterTempC: 95,
+      waterTempRangeC: { min: 93, max: 96 },
+    });
+    expect(recipesById.get('builtin-hendrick-two-and-through')).toMatchObject({
+      waterTempC: 86,
+      waterTempRangeC: { min: 85, max: 88 },
+    });
+  });
+
   it('has a valid timeline for every recipe', () => {
     for (const recipe of DEFAULT_RECIPES) {
       expect(recipe.baseCoffeeGrams).toBeGreaterThan(0);

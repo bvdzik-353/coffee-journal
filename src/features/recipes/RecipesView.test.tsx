@@ -64,13 +64,15 @@ describe('RecipesView layout', () => {
 describe('RecipesView recipe preview', () => {
   it('shows full recipe details for a custom recipe', async () => {
     const user = userEvent.setup();
-    renderView();
+    renderView({
+      recipes: [{ ...customRecipe, waterTempRangeC: { min: 93, max: 96 } }],
+    });
 
     const article = screen.getByText('My V60').closest('article')!;
     await user.click(within(article).getByRole('button', { name: /Recipe details/i }));
 
     const details = within(article);
-    expect(details.getByText('94 °C', { exact: false })).toBeInTheDocument();
+    expect(details.getByText('94 °C (recommended 93–96 °C)')).toBeInTheDocument();
     expect(details.getByText('Bloom', { exact: false })).toBeInTheDocument();
     expect(details.getByText(/Swirl/)).toBeInTheDocument();
     expect(details.getByText('Pour', { exact: true })).toBeInTheDocument();

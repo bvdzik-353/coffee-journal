@@ -56,6 +56,9 @@ export function RecipeDetails({ recipe, methodName }: RecipeDetailsProps) {
       <div>
         <strong>Temperature:</strong>{' '}
         {recipe.waterTempC !== undefined && recipe.waterTempC !== null ? `${recipe.waterTempC} °C` : '—'}
+        {recipe.waterTempRangeC
+          ? ` (recommended ${recipe.waterTempRangeC.min}–${recipe.waterTempRangeC.max} °C)`
+          : ''}
       </div>
       <div><strong>Total time:</strong> ≈ {formatClock(totalDurationSec(recipe.steps))}</div>
       <div style={{ marginTop: '0.5rem', fontWeight: 600 }}>Steps</div>

@@ -70,4 +70,63 @@ describe('importBackupJson', () => {
       expect.objectContaining({ grindSettingNote: '22 clicks' })
     );
   });
+
+  it('imports a recipe with a valid recommended water temperature range', async () => {
+    const { repositories, recipes } = createRepositories();
+    const backup = {
+      version: 1,
+      exportedAt: '2026-11-27T00:00:00.000Z',
+      brews: [],
+      coffees: [],
+      grinders: [],
+      recipes: [
+        {
+          id: 'recipe-1',
+          name: 'Two and Through',
+          method: 'v60',
+          isBuiltIn: false,
+          baseCoffeeGrams: 30,
+          baseWaterGrams: 450,
+          waterTempC: 86,
+          waterTempRangeC: { min: 85, max: 88 },
+          steps: [{ id: 'pour', label: 'Pour', durationSec: 30, targetWaterGrams: 450 }],
+        },
+      ],
+    };
+
+    const result = await importBackupJson(repositories, JSON.stringify(backup));
+
+    expect(result.importedRecipes).toBe(1);
+    expect(recipes.save).toHaveBeenCalledWith(
+      expect.objectContaining({ waterTempRangeC: { min: 85, max: 88 } })
+    );
+  });
+
+  it('rejects recipes with invalid recommended water temperature ranges', async () => {
+    const { repositories, recipes } = createRepositories();
+    const backup = {
+      version: 1,
+      exportedAt: '2026-11-27T00:00:00.000Z',
+      brews: [],
+      coffees: [],
+      grinders: [],
+      recipes: [
+        {
+          id: 'recipe-1',
+          name: 'Invalid range',
+          method: 'v60',
+          isBuiltIn: false,
+          baseCoffeeGrams: 30,
+          baseWaterGrams: 450,
+          waterTempRangeC: { min: 101, max: 105 },
+          steps: [{ id: 'pour', label: 'Pour', durationSec: 30, targetWaterGrams: 450 }],
+        },
+      ],
+    };
+
+    await expect(importBackupJson(repositories, JSON.stringify(backup))).rejects.toThrow(
+      'Backup file contains invalid records.'
+    );
+    expect(recipes.save).not.toHaveBeenCalled();
+  });
 });

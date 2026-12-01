@@ -435,7 +435,12 @@ export function BrewTimerView({
           <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <span className="badge">Target Water: {brewState.totalTargetWaterGrams} g</span>
             {selectedRecipe.waterTempC && (
-              <span className="badge">Temp: {selectedRecipe.waterTempC}°C</span>
+              <span className="badge">
+                Temp: {selectedRecipe.waterTempC}°C
+                {selectedRecipe.waterTempRangeC
+                  ? ` (recommended ${selectedRecipe.waterTempRangeC.min}–${selectedRecipe.waterTempRangeC.max}°C)`
+                  : ''}
+              </span>
             )}
           </div>
         </div>

@@ -55,6 +55,13 @@ describe('BrewTimerView flow', () => {
     expect(screen.getByRole('button', { name: /Edit setup/i })).toBeInTheDocument();
   });
 
+  it('shows the recommended temperature range in setup', () => {
+    const twoAndThrough = DEFAULT_RECIPES.find((item) => item.id === 'builtin-hendrick-two-and-through')!;
+    renderBrewView([twoAndThrough]);
+
+    expect(screen.getByText('Temp: 86°C (recommended 85–88°C)')).toBeInTheDocument();
+  });
+
   it('goes straight to the timer with Skip', async () => {
     const user = userEvent.setup();
     renderBrewView();
@@ -148,23 +155,26 @@ describe('BrewTimerView flow', () => {
 
   it('shows recipe water temperature, allows 0.5°C adjustments, saves waterTempC', async () => {
     const user = userEvent.setup();
-    const { onSaveBrew } = renderBrewView([recipe]); // recipe.waterTempC = 95
+    const recipeWithAdjustableDefault = DEFAULT_RECIPES.find(
+      (item) => item.id === 'builtin-hendrick-one-and-done'
+    )!;
+    const { onSaveBrew } = renderBrewView([recipeWithAdjustableDefault]);
 
     await user.click(screen.getByRole('button', { name: /Skip/i }));
 
     // default from recipe
-    expect(screen.getAllByText(`${recipe.waterTempC} °C`).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`${recipeWithAdjustableDefault.waterTempC} °C`).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: /Increase water temperature/i }));
-    expect(screen.getByText(`${(recipe.waterTempC ?? 0) + 0.5} °C`)).toBeInTheDocument();
+    expect(screen.getByText(`${(recipeWithAdjustableDefault.waterTempC ?? 0) + 0.5} °C`)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Decrease water temperature/i }));
     await user.click(screen.getByRole('button', { name: /Decrease water temperature/i }));
-    expect(screen.getByText(`${(recipe.waterTempC ?? 0) - 0.5} °C`)).toBeInTheDocument();
+    expect(screen.getByText(`${(recipeWithAdjustableDefault.waterTempC ?? 0) - 0.5} °C`)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Save to Journal/i }));
     const entry = onSaveBrew.mock.calls[0][0];
-    expect(entry.waterTempC).toBe((recipe.waterTempC ?? 0) - 0.5);
+    expect(entry.waterTempC).toBe((recipeWithAdjustableDefault.waterTempC ?? 0) - 0.5);
   });
 
   it('shows "—" when no water temperature is known and records none unless adjusted', async () => {
