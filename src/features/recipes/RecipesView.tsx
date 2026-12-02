@@ -68,6 +68,8 @@ export function RecipesView({
   const [coffeeGrams, setCoffeeGrams] = useState('15');
   const [waterGrams, setWaterGrams] = useState('250');
   const [waterTempC, setWaterTempC] = useState('');
+  const [waterTempRangeMinC, setWaterTempRangeMinC] = useState('');
+  const [waterTempRangeMaxC, setWaterTempRangeMaxC] = useState('');
   const [steps, setSteps] = useState<RecipeStepForm[]>(() => [createStep()]);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -88,6 +90,8 @@ export function RecipesView({
     setCoffeeGrams('15');
     setWaterGrams('250');
     setWaterTempC('');
+    setWaterTempRangeMinC('');
+    setWaterTempRangeMaxC('');
     setSteps([createStep()]);
     setFormError('');
   };
@@ -101,6 +105,8 @@ export function RecipesView({
     setCoffeeGrams(String(recipe.baseCoffeeGrams));
     setWaterGrams(String(recipe.baseWaterGrams));
     setWaterTempC(recipe.waterTempC === undefined ? '' : String(recipe.waterTempC));
+    setWaterTempRangeMinC(recipe.waterTempRangeC === undefined ? '' : String(recipe.waterTempRangeC.min));
+    setWaterTempRangeMaxC(recipe.waterTempRangeC === undefined ? '' : String(recipe.waterTempRangeC.max));
     setSteps(recipe.steps.map(toStepForm));
     setFormError('');
   };
@@ -114,11 +120,36 @@ export function RecipesView({
     const baseCoffeeGrams = Number(coffeeGrams);
     const baseWaterGrams = Number(waterGrams);
     const parsedTemp = waterTempC.trim() ? Number(waterTempC) : undefined;
+    const hasTempRangeMin = waterTempRangeMinC.trim() !== '';
+    const hasTempRangeMax = waterTempRangeMaxC.trim() !== '';
+    const parsedTempRange = hasTempRangeMin && hasTempRangeMax
+      ? { min: Number(waterTempRangeMinC), max: Number(waterTempRangeMaxC) }
+      : undefined;
 
     if (!name.trim() || !Number.isFinite(baseCoffeeGrams) || baseCoffeeGrams <= 0 ||
       !Number.isFinite(baseWaterGrams) || baseWaterGrams <= 0 ||
       (parsedTemp !== undefined && (!Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 100))) {
       setFormError('Enter a recipe name, positive coffee and water amounts, and a valid temperature (0–100°C).');
+      return;
+    }
+    if (
+      hasTempRangeMin !== hasTempRangeMax ||
+      (parsedTempRange !== undefined &&
+        (!Number.isFinite(parsedTempRange.min) ||
+          !Number.isFinite(parsedTempRange.max) ||
+          parsedTempRange.min < 0 ||
+          parsedTempRange.min > parsedTempRange.max ||
+          parsedTempRange.max > 100))
+    ) {
+      setFormError('Enter both recommended temperature bounds between 0 and 100°C, with the minimum no greater than the maximum.');
+      return;
+    }
+    if (
+      parsedTemp !== undefined &&
+      parsedTempRange !== undefined &&
+      (parsedTemp < parsedTempRange.min || parsedTemp > parsedTempRange.max)
+    ) {
+      setFormError('The recipe temperature must be within the recommended temperature range.');
       return;
     }
     if (steps.length === 0) {
@@ -172,6 +203,7 @@ export function RecipesView({
       baseCoffeeGrams,
       baseWaterGrams,
       waterTempC: parsedTemp,
+      waterTempRangeC: parsedTempRange,
       steps: parsedSteps,
       communityEntryId: editingOriginal?.communityEntryId,
       copiedFromRecipeId: editingOriginal?.copiedFromRecipeId,
@@ -430,6 +462,14 @@ export function RecipesView({
           <label>
             Water Temperature [°C]
             <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempC} onChange={(event) => setWaterTempC(event.target.value)} />
+          </label>
+          <label>
+            Recommended Min Temperature [°C]
+            <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempRangeMinC} onChange={(event) => setWaterTempRangeMinC(event.target.value)} />
+          </label>
+          <label>
+            Recommended Max Temperature [°C]
+            <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempRangeMaxC} onChange={(event) => setWaterTempRangeMaxC(event.target.value)} />
           </label>
         </div>
 

@@ -80,6 +80,49 @@ describe('RecipesView recipe preview', () => {
   });
 });
 
+describe('RecipesView temperature fields', () => {
+  it('saves an optional recommended range with the recipe', async () => {
+    const user = userEvent.setup();
+    const { onSaveRecipe } = renderView({ recipes: [] });
+
+    await user.type(screen.getByLabelText('Recipe Name *'), 'Range Recipe');
+    await user.type(screen.getByLabelText('Name *'), 'Bloom');
+    await user.type(screen.getByLabelText('Water Temperature [°C]'), '94');
+    await user.type(screen.getByLabelText('Recommended Min Temperature [°C]'), '93');
+    await user.type(screen.getByLabelText('Recommended Max Temperature [°C]'), '96');
+    await user.click(screen.getByRole('button', { name: /Create Recipe/i }));
+
+    expect(onSaveRecipe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        waterTempC: 94,
+        waterTempRangeC: { min: 93, max: 96 },
+      })
+    );
+  });
+
+  it('loads the range when editing and rejects a default outside it', async () => {
+    const user = userEvent.setup();
+    const recipeWithRange = {
+      ...customRecipe,
+      waterTempRangeC: { min: 93, max: 96 },
+    };
+    const { onSaveRecipe } = renderView({ recipes: [recipeWithRange] });
+
+    await user.click(screen.getByRole('button', { name: 'Edit My V60' }));
+    expect(screen.getByLabelText('Recommended Min Temperature [°C]')).toHaveValue(93);
+    expect(screen.getByLabelText('Recommended Max Temperature [°C]')).toHaveValue(96);
+
+    await user.clear(screen.getByLabelText('Water Temperature [°C]'));
+    await user.type(screen.getByLabelText('Water Temperature [°C]'), '92');
+    await user.click(screen.getByRole('button', { name: /Save Recipe/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The recipe temperature must be within the recommended temperature range.'
+    );
+    expect(onSaveRecipe).not.toHaveBeenCalled();
+  });
+});
+
 describe('Add to my recipes', () => {
   it('adds a community recipe as a custom copy with provenance and blocks duplicates', async () => {
     const user = userEvent.setup();

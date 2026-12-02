@@ -61,6 +61,7 @@ const TIME_STEP_SEC = 1;
 const TEMP_STEP_C = 0.5;
 const TEMP_MIN_C = 0;
 const TEMP_MAX_C = 100;
+const DEFAULT_WATER_TEMP_C = 96;
 
 function clampTemperature(value: number): number {
   return Math.min(TEMP_MAX_C, Math.max(TEMP_MIN_C, Math.round(value * 2) / 2));
@@ -112,8 +113,10 @@ export function BrewTimerView({
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [hasStartedTimer, setHasStartedTimer] = useState<boolean>(false);
-  /** Per-brew water temperature [°C]; defaults to recipe waterTempC, user-adjustable in brew stage. */
-  const [waterTempC, setWaterTempC] = useState<number | undefined>(orderedRecipes[0]?.waterTempC);
+  /** Per-brew temperature [°C]; uses the recipe default or 96°C when absent, and stays user-adjustable. */
+  const [waterTempC, setWaterTempC] = useState<number | undefined>(
+    orderedRecipes[0]?.waterTempC ?? DEFAULT_WATER_TEMP_C
+  );
   const [showSteps, setShowSteps] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string>('');
@@ -170,7 +173,7 @@ export function BrewTimerView({
     const found = orderedRecipes.find((r) => r.id === id);
     if (found) {
       setCoffeeGrams(found.baseCoffeeGrams);
-      setWaterTempC(found.waterTempC);
+      setWaterTempC(found.waterTempC ?? DEFAULT_WATER_TEMP_C);
     }
     resetTimer();
     setDoseError('');
@@ -437,9 +440,9 @@ export function BrewTimerView({
 
           <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <span className="badge">Target Water: {brewState.totalTargetWaterGrams} g</span>
-            {selectedRecipe.waterTempC && (
+            {waterTempC !== undefined && (
               <span className="badge">
-                Temp: {selectedRecipe.waterTempC}°C
+                Temp: {waterTempC}°C
                 {selectedRecipe.waterTempRangeC
                   ? ` (recommended ${selectedRecipe.waterTempRangeC.min}–${selectedRecipe.waterTempRangeC.max}°C)`
                   : ''}

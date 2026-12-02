@@ -186,15 +186,15 @@ describe('BrewTimerView flow', () => {
     expect(entry.waterTempC).toBe((recipeWithAdjustableDefault.waterTempC ?? 0) - 0.5);
   });
 
-  it('shows "—" when no water temperature is known and records none unless adjusted', async () => {
+  it('uses 96°C when a recipe has no water temperature and saves the chosen value', async () => {
     const user = userEvent.setup();
     const noTemp = { ...recipe, waterTempC: undefined };
     const { onSaveBrew } = renderBrewView([noTemp]);
 
     await user.click(screen.getByRole('button', { name: /Skip/i }));
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getAllByText('96 °C').length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: /Save to Journal/i }));
-    expect(onSaveBrew.mock.calls[0][0].waterTempC).toBeUndefined();
+    expect(onSaveBrew.mock.calls[0][0].waterTempC).toBe(96);
   });
 });
