@@ -35,7 +35,7 @@ Shared operational instructions for all AI coding agents (OpenCode, GitHub Copil
 ## Security, Git & deployment
 
 - Never read/write `.env.local` contents; only `.env.example` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) is the template.
-- Never add `Co-authored-by` commit trailers; do not modify `.github/workflows/` without explicit instruction. Never print, commit, or request secret/service-role keys or SMTP passwords.
+- Never add `Co-authored-by` commit trailers, including `Co-authored-by: Copilot` trailers, under any circumstances. Do not modify `.github/workflows/` without explicit instruction. Never print, commit, or request secret/service-role keys or SMTP passwords.
 - Git: work directly on `main` — no PRs, no approval gates; standard flow is local `git commit` + `git push origin main` after `npm run lint`, `npm test`, and `npm run build` pass.
 - Never push to branches other than `main`.
 - Never commit generated build output (`dist/`).
