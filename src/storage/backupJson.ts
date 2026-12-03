@@ -1,4 +1,4 @@
-import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../domain/types';
+import { isBrewPhase, type BrewLogEntry, type BrewRecipe, type BrewStep, type CoffeeBean, type Grinder } from '../domain/types';
 import { normalizeCoffeeBean } from '../domain/coffeeBean';
 import { parseGrindSetting } from '../domain/grinders';
 import type { AppRepositories } from './repositories';
@@ -152,11 +152,12 @@ function isGrinder(value: unknown): value is Grinder {
   );
 }
 
-function isBrewStep(value: unknown): boolean {
+function isBrewStep(value: unknown): value is BrewStep {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.label === 'string' &&
+    (value.phase === undefined || isBrewPhase(value.phase)) &&
     typeof value.durationSec === 'number' &&
     Number.isFinite(value.durationSec) &&
     value.durationSec >= 0 &&
@@ -170,6 +171,20 @@ function isBrewStep(value: unknown): boolean {
 
 function isBrewRecipe(value: unknown): value is BrewRecipe {
   if (!isRecord(value)) return false;
+  const steps = value.steps;
+  if (!Array.isArray(steps) || !steps.every(isBrewStep)) return false;
+  let previousTarget = 0;
+  for (const step of steps) {
+    if (step.phase !== undefined) {
+      const isRestPhase = step.phase === 'Wait' || step.phase === 'Drawdown';
+      if (isRestPhase
+        ? step.targetWaterGrams !== previousTarget
+        : step.targetWaterGrams <= previousTarget) {
+        return false;
+      }
+    }
+    previousTarget = step.targetWaterGrams;
+  }
   return (
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
@@ -184,9 +199,7 @@ function isBrewRecipe(value: unknown): value is BrewRecipe {
     isOptionalFiniteNumber(value.waterTempC) &&
     isOptionalWaterTempRange(value.waterTempRangeC) &&
     isOptionalString(value.communityEntryId) &&
-    isOptionalString(value.copiedFromRecipeId) &&
-    Array.isArray(value.steps) &&
-    value.steps.every(isBrewStep)
+    isOptionalString(value.copiedFromRecipeId)
   );
 }
 

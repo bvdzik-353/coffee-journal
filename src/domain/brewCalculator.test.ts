@@ -50,4 +50,30 @@ describe('brew calculations', () => {
     expect(schedule.steps.map((step) => step.targetWaterGrams)).toEqual([100, 200, 300, 400, 500, 500]);
     expect(schedule.steps[0].addedWaterGrams).toBe(100);
   });
+
+  it('uses explicit phases as the pouring/rest timing for new recipes', () => {
+    const recipe = {
+      ...builtInRecipe('builtin-hoffmann-1cup-15g'),
+      steps: [
+        { id: 'bloom', label: 'Bloom', phase: 'Bloom' as const, durationSec: 10, targetWaterGrams: 50 },
+        { id: 'wait', label: 'Wait', phase: 'Wait' as const, durationSec: 20, targetWaterGrams: 50 },
+        { id: 'pour', label: 'Pour', phase: 'Pour' as const, durationSec: 20, targetWaterGrams: 250 },
+        { id: 'drawdown', label: 'Drawdown', phase: 'Drawdown' as const, durationSec: 30, targetWaterGrams: 250 },
+      ],
+    };
+
+    const schedule = computeBrewSchedule(recipe, recipe.baseCoffeeGrams);
+    expect(schedule.steps.map((step) => step.pourDurationSec)).toEqual([10, 0, 20, 0]);
+    expect(schedule.totalSec).toBe(80);
+    expect(computeBrewState(recipe, recipe.baseCoffeeGrams, 15)).toMatchObject({
+      currentStep: recipe.steps[1],
+      isPouringPhase: false,
+      suggestedCurrentWaterGrams: 50,
+    });
+    expect(computeBrewState(recipe, recipe.baseCoffeeGrams, 55)).toMatchObject({
+      currentStep: recipe.steps[3],
+      isPouringPhase: false,
+      suggestedCurrentWaterGrams: 250,
+    });
+  });
 });

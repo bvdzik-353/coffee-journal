@@ -560,12 +560,14 @@ export function BrewTimerView({
           <div style={{ marginBottom: '1.1rem' }}>
             <div style={{ marginBottom: '0.35rem' }}>
               <span className="badge">
-                {brewState.isPouringPhase ? 'Phase: Pouring' : 'Phase: Rest / Drawdown'}
+                {brewState.currentStep.phase
+                  ? `Phase: ${brewState.currentStep.phase}`
+                  : brewState.isPouringPhase ? 'Phase: Pouring' : 'Phase: Rest / Drawdown'}
               </span>
             </div>
             <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>
               Step {brewState.currentStepIndex + 1}/{selectedRecipe.steps.length}:{' '}
-              {brewState.currentStep.label} ({Math.ceil(brewState.stepRemainingSec)}s)
+              {brewState.currentStep.phase ?? brewState.currentStep.label} ({Math.ceil(brewState.stepRemainingSec)}s)
             </div>
             {brewState.currentStep.tip && (
               <p style={{ margin: '0.35rem 0 0', color: 'var(--text-muted)', fontSize: '0.92rem' }}>

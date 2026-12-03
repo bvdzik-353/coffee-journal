@@ -29,7 +29,7 @@ function RecipeSteps({ steps }: { steps: BrewStep[] }) {
     <ol style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
       {steps.map((step) => (
         <li key={step.id} style={{ marginBottom: '0.35rem' }}>
-          <strong>{step.label}</strong>
+          <strong>{step.phase ?? step.label}</strong>
           {' — '}
           {step.durationSec} s, {formatGrams(step.targetWaterGrams)} g water
           {step.pourDurationSec !== undefined ? `, pour ${step.pourDurationSec} s` : ''}

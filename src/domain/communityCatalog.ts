@@ -1,6 +1,4 @@
-import type { BrewMethodId } from './types';
-
-import type { BrewRecipe, BrewStep } from './types';
+import { isBrewPhase, type BrewMethodId, type BrewRecipe, type BrewStep } from './types';
 
 export type CommunityCatalogKind = 'grinder' | 'brew_method' | 'coffee_bean' | 'recipe';
 
@@ -101,9 +99,11 @@ export function toSharedRecipes(entries: CommunityCatalogEntry[]): BrewRecipe[] 
       if (typeof raw !== 'object' || raw === null) return [];
       const record = raw as Record<string, unknown>;
       const label = record.label;
+      const phase = record.phase;
       const durationSec = Number(record.durationSec);
       const targetWaterGrams = Number(record.targetWaterGrams);
       if (typeof label !== 'string' || !label.trim()) return [];
+      if (phase !== undefined && !isBrewPhase(phase)) return [];
       if (!Number.isFinite(durationSec) || durationSec <= 0) return [];
       if (!Number.isFinite(targetWaterGrams) || targetWaterGrams < 0) return [];
       const pourDurationSec =
@@ -117,6 +117,7 @@ export function toSharedRecipes(entries: CommunityCatalogEntry[]): BrewRecipe[] 
         {
           id,
           label: label.trim(),
+          phase: isBrewPhase(phase) ? phase : undefined,
           durationSec,
           pourDurationSec,
           targetWaterGrams,
@@ -127,12 +128,37 @@ export function toSharedRecipes(entries: CommunityCatalogEntry[]): BrewRecipe[] 
 
     if (steps.length === 0) return [];
     if (steps[steps.length - 1].targetWaterGrams !== baseWaterGrams) return [];
+    if (steps.some((step, index) =>
+      step.targetWaterGrams < (steps[index - 1]?.targetWaterGrams ?? 0) ||
+      (step.phase !== undefined &&
+        ((step.phase === 'Wait' || step.phase === 'Drawdown')
+          ? step.targetWaterGrams !== (steps[index - 1]?.targetWaterGrams ?? 0)
+          : step.targetWaterGrams <= (steps[index - 1]?.targetWaterGrams ?? 0)))
+    )) return [];
 
     const waterTempC =
       payload.waterTempC === undefined || payload.waterTempC === null
         ? undefined
         : Number(payload.waterTempC);
     if (waterTempC !== undefined && (!Number.isFinite(waterTempC) || waterTempC < 0 || waterTempC > 100)) return [];
+    let waterTempRangeC: { min: number; max: number } | undefined;
+    if (payload.waterTempRangeC !== undefined && payload.waterTempRangeC !== null) {
+      if (typeof payload.waterTempRangeC !== 'object' || Array.isArray(payload.waterTempRangeC)) return [];
+      const range = payload.waterTempRangeC as Record<string, unknown>;
+      const min = range.min;
+      const max = range.max;
+      if (
+        typeof min !== 'number' ||
+        !Number.isFinite(min) ||
+        typeof max !== 'number' ||
+        !Number.isFinite(max) ||
+        min < 0 ||
+        min > max ||
+        max > 100 ||
+        (waterTempC !== undefined && (waterTempC < min || waterTempC > max))
+      ) return [];
+      waterTempRangeC = { min, max };
+    }
 
     const recipe: BrewRecipe = {
       id: entry.id,
@@ -143,6 +169,7 @@ export function toSharedRecipes(entries: CommunityCatalogEntry[]): BrewRecipe[] 
       baseCoffeeGrams,
       baseWaterGrams,
       waterTempC,
+      waterTempRangeC,
       steps,
       updatedAt: entry.updated_at,
       communityEntryId: entry.id,

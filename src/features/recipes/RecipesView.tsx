@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Pencil, Plus, Save, Send, X } from 'lucide-react';
-import type { BrewMethodId, BrewRecipe, BrewStep } from '../../domain/types';
+import { BREW_PHASES, isBrewPhase, type BrewMethodId, type BrewPhase, type BrewRecipe, type BrewStep } from '../../domain/types';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import type { SharedBrewMethod } from '../../domain/communityCatalog';
 import {
@@ -24,19 +24,28 @@ interface RecipesViewProps {
 
 interface RecipeStepForm {
   id: string;
-  label: string;
+  phase: BrewPhase;
   durationSec: string;
-  pourDurationSec: string;
   targetWaterGrams: string;
   tip: string;
+  originalStep?: BrewStep;
 }
 
-function createStep(targetWaterGrams = '250'): RecipeStepForm {
+type WaterTemperatureMode = 'single' | 'range';
+
+function isRestPhase(phase: BrewPhase): boolean {
+  return phase === 'Wait' || phase === 'Drawdown';
+}
+
+function phaseFromLabel(label: string): BrewPhase | undefined {
+  return BREW_PHASES.find((phase) => phase.toLowerCase() === label.trim().toLowerCase());
+}
+
+function createStep(targetWaterGrams = '250', phase: BrewPhase = 'Bloom'): RecipeStepForm {
   return {
     id: crypto.randomUUID(),
-    label: '',
+    phase,
     durationSec: '30',
-    pourDurationSec: '',
     targetWaterGrams,
     tip: '',
   };
@@ -45,11 +54,11 @@ function createStep(targetWaterGrams = '250'): RecipeStepForm {
 function toStepForm(step: BrewStep): RecipeStepForm {
   return {
     id: step.id,
-    label: step.label,
+    phase: isBrewPhase(step.phase) ? step.phase : phaseFromLabel(step.label) ?? 'Pour',
     durationSec: String(step.durationSec),
-    pourDurationSec: step.pourDurationSec === undefined ? '' : String(step.pourDurationSec),
     targetWaterGrams: String(step.targetWaterGrams),
     tip: step.tip ?? '',
+    originalStep: step,
   };
 }
 
@@ -68,6 +77,7 @@ export function RecipesView({
   const [coffeeGrams, setCoffeeGrams] = useState('15');
   const [waterGrams, setWaterGrams] = useState('250');
   const [waterTempC, setWaterTempC] = useState('');
+  const [waterTemperatureMode, setWaterTemperatureMode] = useState<WaterTemperatureMode>('single');
   const [waterTempRangeMinC, setWaterTempRangeMinC] = useState('');
   const [waterTempRangeMaxC, setWaterTempRangeMaxC] = useState('');
   const [steps, setSteps] = useState<RecipeStepForm[]>(() => [createStep()]);
@@ -90,6 +100,7 @@ export function RecipesView({
     setCoffeeGrams('15');
     setWaterGrams('250');
     setWaterTempC('');
+    setWaterTemperatureMode('single');
     setWaterTempRangeMinC('');
     setWaterTempRangeMaxC('');
     setSteps([createStep()]);
@@ -105,6 +116,7 @@ export function RecipesView({
     setCoffeeGrams(String(recipe.baseCoffeeGrams));
     setWaterGrams(String(recipe.baseWaterGrams));
     setWaterTempC(recipe.waterTempC === undefined ? '' : String(recipe.waterTempC));
+    setWaterTemperatureMode(recipe.waterTempRangeC ? 'range' : 'single');
     setWaterTempRangeMinC(recipe.waterTempRangeC === undefined ? '' : String(recipe.waterTempRangeC.min));
     setWaterTempRangeMaxC(recipe.waterTempRangeC === undefined ? '' : String(recipe.waterTempRangeC.max));
     setSteps(recipe.steps.map(toStepForm));
@@ -112,7 +124,37 @@ export function RecipesView({
   };
 
   const updateStep = (id: string, patch: Partial<RecipeStepForm>) => {
-    setSteps((current) => current.map((step) => (step.id === id ? { ...step, ...patch } : step)));
+    setSteps((current) => {
+      const next = current.map((step) => (step.id === id ? { ...step, ...patch } : step));
+      const changedIndex = next.findIndex((step) => step.id === id);
+      if (changedIndex >= 0 && patch.phase && isRestPhase(patch.phase)) {
+        next[changedIndex] = {
+          ...next[changedIndex],
+          targetWaterGrams: next[changedIndex - 1]?.targetWaterGrams ?? '0',
+        };
+      }
+      if (changedIndex >= 0 && (patch.phase !== undefined || patch.targetWaterGrams !== undefined)) {
+        for (let index = changedIndex + 1; index < next.length && isRestPhase(next[index].phase); index++) {
+          next[index] = { ...next[index], targetWaterGrams: next[index - 1].targetWaterGrams };
+        }
+      }
+      return next;
+    });
+  };
+
+  const removeStep = (id: string) => {
+    setSteps((current) => {
+      const next = current.filter((step) => step.id !== id);
+      for (let index = 0; index < next.length; index++) {
+        if (isRestPhase(next[index].phase)) {
+          next[index] = {
+            ...next[index],
+            targetWaterGrams: next[index - 1]?.targetWaterGrams ?? '0',
+          };
+        }
+      }
+      return next;
+    });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -122,18 +164,18 @@ export function RecipesView({
     const parsedTemp = waterTempC.trim() ? Number(waterTempC) : undefined;
     const hasTempRangeMin = waterTempRangeMinC.trim() !== '';
     const hasTempRangeMax = waterTempRangeMaxC.trim() !== '';
-    const parsedTempRange = hasTempRangeMin && hasTempRangeMax
+    const parsedTempRange = waterTemperatureMode === 'range' && hasTempRangeMin && hasTempRangeMax
       ? { min: Number(waterTempRangeMinC), max: Number(waterTempRangeMaxC) }
       : undefined;
 
     if (!name.trim() || !Number.isFinite(baseCoffeeGrams) || baseCoffeeGrams <= 0 ||
       !Number.isFinite(baseWaterGrams) || baseWaterGrams <= 0 ||
-      (parsedTemp !== undefined && (!Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 100))) {
-      setFormError('Enter a recipe name, positive coffee and water amounts, and a valid temperature (0–100°C).');
+      (parsedTemp === undefined || !Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 100)) {
+      setFormError('Enter a recipe name, positive coffee and water amounts, and a default temperature (0–100°C).');
       return;
     }
     if (
-      hasTempRangeMin !== hasTempRangeMax ||
+      (waterTemperatureMode === 'range' && (!hasTempRangeMin || !hasTempRangeMax)) ||
       (parsedTempRange !== undefined &&
         (!Number.isFinite(parsedTempRange.min) ||
           !Number.isFinite(parsedTempRange.max) ||
@@ -145,7 +187,6 @@ export function RecipesView({
       return;
     }
     if (
-      parsedTemp !== undefined &&
       parsedTempRange !== undefined &&
       (parsedTemp < parsedTempRange.min || parsedTemp > parsedTempRange.max)
     ) {
@@ -162,29 +203,40 @@ export function RecipesView({
     for (const step of steps) {
       const durationSec = Number(step.durationSec);
       const targetWaterGrams = Number(step.targetWaterGrams);
-      const pourDurationSec = step.pourDurationSec.trim() ? Number(step.pourDurationSec) : undefined;
+      const originalStep = step.originalStep;
+      const unchangedLegacyStep = originalStep !== undefined &&
+        originalStep.phase === undefined &&
+        step.phase === (phaseFromLabel(originalStep.label) ?? 'Pour') &&
+        durationSec === originalStep.durationSec &&
+        targetWaterGrams === originalStep.targetWaterGrams &&
+        (step.tip.trim() || undefined) === originalStep.tip;
       if (
-        !step.label.trim() ||
         !Number.isFinite(durationSec) ||
         durationSec <= 0 ||
         !Number.isFinite(targetWaterGrams) ||
         targetWaterGrams < previousTarget ||
         targetWaterGrams > baseWaterGrams ||
-        (pourDurationSec !== undefined &&
-          (!Number.isFinite(pourDurationSec) || pourDurationSec < 0 || pourDurationSec > durationSec))
+        (!unchangedLegacyStep &&
+          (isRestPhase(step.phase)
+            ? targetWaterGrams !== previousTarget
+            : targetWaterGrams <= previousTarget))
       ) {
-        setFormError('Check each step: labels, duration, pour time, and rising water targets must be valid.');
+        setFormError('Bloom and Pour phases must add water; Wait and Drawdown must keep the previous water target.');
         return;
       }
 
-      parsedSteps.push({
-        id: step.id,
-        label: step.label.trim(),
-        durationSec,
-        pourDurationSec,
-        targetWaterGrams,
-        tip: step.tip.trim() || undefined,
-      });
+      if (unchangedLegacyStep && originalStep) {
+        parsedSteps.push(originalStep);
+      } else {
+        parsedSteps.push({
+          id: step.id,
+          label: step.phase,
+          phase: step.phase,
+          durationSec,
+          targetWaterGrams,
+          tip: step.tip.trim() || undefined,
+        });
+      }
       previousTarget = targetWaterGrams;
     }
 
@@ -234,7 +286,7 @@ export function RecipesView({
       methodName(recipe.method),
       `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`,
       recipe.waterTempC,
-      recipe.steps.map((step) => [step.label, step.tip].filter(Boolean).join(' ')).join(' ')
+      recipe.steps.map((step) => [step.phase, step.label, step.tip].filter(Boolean).join(' ')).join(' ')
     );
 
   const filteredCustomRecipes = customRecipes.filter(matchesRecipe);
@@ -460,17 +512,32 @@ export function RecipesView({
             <input className="input-field" type="number" min="0.1" step="0.1" required value={waterGrams} onChange={(event) => setWaterGrams(event.target.value)} />
           </label>
           <label>
-            Water Temperature [°C]
-            <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempC} onChange={(event) => setWaterTempC(event.target.value)} />
+            Water Temperature Type *
+            <select
+              className="input-field"
+              value={waterTemperatureMode}
+              onChange={(event) => setWaterTemperatureMode(event.target.value === 'range' ? 'range' : 'single')}
+            >
+              <option value="single">One temperature</option>
+              <option value="range">Temperature range</option>
+            </select>
           </label>
           <label>
-            Recommended Min Temperature [°C]
-            <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempRangeMinC} onChange={(event) => setWaterTempRangeMinC(event.target.value)} />
+            Default Water Temperature [°C] *
+            <input className="input-field" type="number" min="0" max="100" step="0.5" required value={waterTempC} onChange={(event) => setWaterTempC(event.target.value)} />
           </label>
-          <label>
-            Recommended Max Temperature [°C]
-            <input className="input-field" type="number" min="0" max="100" step="0.5" value={waterTempRangeMaxC} onChange={(event) => setWaterTempRangeMaxC(event.target.value)} />
-          </label>
+          {waterTemperatureMode === 'range' && (
+            <>
+              <label>
+                Recommended Min Temperature [°C] *
+                <input className="input-field" type="number" min="0" max="100" step="0.5" required value={waterTempRangeMinC} onChange={(event) => setWaterTempRangeMinC(event.target.value)} />
+              </label>
+              <label>
+                Recommended Max Temperature [°C] *
+                <input className="input-field" type="number" min="0" max="100" step="0.5" required value={waterTempRangeMaxC} onChange={(event) => setWaterTempRangeMaxC(event.target.value)} />
+              </label>
+            </>
+          )}
         </div>
 
         <div style={{ fontWeight: 700, margin: '1rem 0 0.6rem' }}>Steps</div>
@@ -479,27 +546,41 @@ export function RecipesView({
             <legend>Step {index + 1}</legend>
             <div className="recipe-form-grid">
               <label>
-                Name *
-                <input className="input-field" required value={step.label} onChange={(event) => updateStep(step.id, { label: event.target.value })} />
+                Phase *
+                <select
+                  className="input-field"
+                  required
+                  value={step.phase}
+                  onChange={(event) => {
+                    if (isBrewPhase(event.target.value)) updateStep(step.id, { phase: event.target.value });
+                  }}
+                >
+                  {BREW_PHASES.map((phase) => <option key={phase} value={phase}>{phase}</option>)}
+                </select>
               </label>
               <label>
                 Duration [s] *
                 <input className="input-field" type="number" min="0.1" step="0.1" required value={step.durationSec} onChange={(event) => updateStep(step.id, { durationSec: event.target.value })} />
               </label>
               <label>
-                Pour Duration [s]
-                <input className="input-field" type="number" min="0" step="0.1" value={step.pourDurationSec} onChange={(event) => updateStep(step.id, { pourDurationSec: event.target.value })} />
-              </label>
-              <label>
                 Target Water [g] *
-                <input className="input-field" type="number" min="0" step="0.1" required value={step.targetWaterGrams} onChange={(event) => updateStep(step.id, { targetWaterGrams: event.target.value })} />
+                <input
+                  className="input-field"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  required
+                  disabled={isRestPhase(step.phase)}
+                  value={step.targetWaterGrams}
+                  onChange={(event) => updateStep(step.id, { targetWaterGrams: event.target.value })}
+                />
               </label>
               <label className="recipe-step-tip">
                 Tip
                 <input className="input-field" value={step.tip} onChange={(event) => updateStep(step.id, { tip: event.target.value })} />
               </label>
             </div>
-            <button type="button" className="btn-secondary" disabled={steps.length === 1} onClick={() => setSteps((current) => current.filter((item) => item.id !== step.id))}>
+            <button type="button" className="btn-secondary" disabled={steps.length === 1} onClick={() => removeStep(step.id)}>
               Remove step
             </button>
           </fieldset>
@@ -509,7 +590,7 @@ export function RecipesView({
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => setSteps((current) => [...current, createStep(current[current.length - 1]?.targetWaterGrams ?? waterGrams)])}
+            onClick={() => setSteps((current) => [...current, createStep(current[current.length - 1]?.targetWaterGrams ?? waterGrams, 'Pour')])}
           >
             <Plus size={18} />
             <span>Add Step</span>

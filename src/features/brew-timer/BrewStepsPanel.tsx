@@ -77,7 +77,7 @@ export function BrewStepsPanel({ recipe, coffeeGrams, activeStepIndex, waterTemp
                   }}
                 >
                   <strong>
-                    {item.index + 1}. {item.step.label}
+                    {item.index + 1}. {item.step.phase ?? item.step.label}
                   </strong>
                   <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
                     {formatClock(item.startSec)}–{formatClock(item.endSec)}

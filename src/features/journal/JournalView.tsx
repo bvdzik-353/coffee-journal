@@ -196,7 +196,7 @@ export function JournalView({
                             <div style={{ fontWeight: 600, fontSize: '0.9rem', margin: '0.6rem 0 0.4rem' }}>Steps</div>
                             {recipe.steps.map((step) => (
                               <div key={step.id} style={{ fontSize: '0.88rem', marginBottom: '0.2rem' }}>
-                                <strong>{step.label}:</strong> {step.durationSec}s{' '}
+                                <strong>{step.phase ?? step.label}:</strong> {step.durationSec}s{' '}
                                 {step.pourDurationSec !== undefined ? `(pour ${step.pourDurationSec}s)` : ''}{' '}
                                 → {step.targetWaterGrams} g
                                 {step.tip ? ` — ${step.tip}` : ''}

@@ -81,21 +81,51 @@ describe('RecipesView recipe preview', () => {
 });
 
 describe('RecipesView temperature fields', () => {
+  it('creates a single-temperature recipe with one duration per phase', async () => {
+    const user = userEvent.setup();
+    const { onSaveRecipe } = renderView({ recipes: [] });
+
+    await user.type(screen.getByLabelText('Recipe Name *'), 'Single Temp');
+    await user.type(screen.getByLabelText('Default Water Temperature [°C] *'), '94');
+    await user.click(screen.getByRole('button', { name: /Add Step/i }));
+    const secondPhase = screen.getAllByLabelText('Phase *')[1];
+    await user.selectOptions(secondPhase, 'Wait');
+    expect(screen.getAllByLabelText('Target Water [g] *')[1]).toBeDisabled();
+    expect(screen.queryByLabelText('Pour Duration [s]')).not.toBeInTheDocument();
+
+    await user.clear(screen.getAllByLabelText('Duration [s] *')[1]);
+    await user.type(screen.getAllByLabelText('Duration [s] *')[1], '20');
+    await user.click(screen.getByRole('button', { name: /Create Recipe/i }));
+
+    expect(onSaveRecipe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        waterTempC: 94,
+        waterTempRangeC: undefined,
+        steps: [
+          expect.objectContaining({ phase: 'Bloom', durationSec: 30, targetWaterGrams: 250 }),
+          expect.objectContaining({ phase: 'Wait', durationSec: 20, targetWaterGrams: 250 }),
+        ],
+      })
+    );
+  });
+
   it('saves an optional recommended range with the recipe', async () => {
     const user = userEvent.setup();
     const { onSaveRecipe } = renderView({ recipes: [] });
 
     await user.type(screen.getByLabelText('Recipe Name *'), 'Range Recipe');
-    await user.type(screen.getByLabelText('Name *'), 'Bloom');
-    await user.type(screen.getByLabelText('Water Temperature [°C]'), '94');
-    await user.type(screen.getByLabelText('Recommended Min Temperature [°C]'), '93');
-    await user.type(screen.getByLabelText('Recommended Max Temperature [°C]'), '96');
+    await user.selectOptions(screen.getByLabelText('Phase *'), 'Bloom');
+    await user.selectOptions(screen.getByLabelText('Water Temperature Type *'), 'range');
+    await user.type(screen.getByLabelText('Default Water Temperature [°C] *'), '94');
+    await user.type(screen.getByLabelText('Recommended Min Temperature [°C] *'), '93');
+    await user.type(screen.getByLabelText('Recommended Max Temperature [°C] *'), '96');
     await user.click(screen.getByRole('button', { name: /Create Recipe/i }));
 
     expect(onSaveRecipe).toHaveBeenCalledWith(
       expect.objectContaining({
         waterTempC: 94,
         waterTempRangeC: { min: 93, max: 96 },
+        steps: [expect.objectContaining({ phase: 'Bloom', label: 'Bloom', durationSec: 30 })],
       })
     );
   });
@@ -109,11 +139,11 @@ describe('RecipesView temperature fields', () => {
     const { onSaveRecipe } = renderView({ recipes: [recipeWithRange] });
 
     await user.click(screen.getByRole('button', { name: 'Edit My V60' }));
-    expect(screen.getByLabelText('Recommended Min Temperature [°C]')).toHaveValue(93);
-    expect(screen.getByLabelText('Recommended Max Temperature [°C]')).toHaveValue(96);
+    expect(screen.getByLabelText('Recommended Min Temperature [°C] *')).toHaveValue(93);
+    expect(screen.getByLabelText('Recommended Max Temperature [°C] *')).toHaveValue(96);
 
-    await user.clear(screen.getByLabelText('Water Temperature [°C]'));
-    await user.type(screen.getByLabelText('Water Temperature [°C]'), '92');
+    await user.clear(screen.getByLabelText('Default Water Temperature [°C] *'));
+    await user.type(screen.getByLabelText('Default Water Temperature [°C] *'), '92');
     await user.click(screen.getByRole('button', { name: /Save Recipe/i }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(

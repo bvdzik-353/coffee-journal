@@ -23,6 +23,9 @@ export function scaleWaterGrams(
 }
 
 function resolvePourDurationSec(step: BrewStep, addedWaterGrams: number): number {
+  if (step.phase) {
+    return step.phase === 'Bloom' || step.phase === 'Pour' ? step.durationSec : 0;
+  }
   if (typeof step.pourDurationSec === 'number') {
     return Math.max(0, Math.min(step.durationSec, step.pourDurationSec));
   }

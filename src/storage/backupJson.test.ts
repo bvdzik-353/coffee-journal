@@ -129,7 +129,7 @@ describe('importBackupJson', () => {
           baseWaterGrams: 450,
           waterTempC: 86,
           waterTempRangeC: { min: 85, max: 88 },
-          steps: [{ id: 'pour', label: 'Pour', durationSec: 30, targetWaterGrams: 450 }],
+          steps: [{ id: 'pour', label: 'Pour', phase: 'Pour', durationSec: 30, targetWaterGrams: 450 }],
         },
       ],
     };
@@ -138,7 +138,10 @@ describe('importBackupJson', () => {
 
     expect(result.importedRecipes).toBe(1);
     expect(recipes.save).toHaveBeenCalledWith(
-      expect.objectContaining({ waterTempRangeC: { min: 85, max: 88 } })
+      expect.objectContaining({
+        waterTempRangeC: { min: 85, max: 88 },
+        steps: [expect.objectContaining({ phase: 'Pour' })],
+      })
     );
   });
 
@@ -160,6 +163,33 @@ describe('importBackupJson', () => {
           baseWaterGrams: 450,
           waterTempRangeC: { min: 101, max: 105 },
           steps: [{ id: 'pour', label: 'Pour', durationSec: 30, targetWaterGrams: 450 }],
+        },
+      ],
+    };
+
+    await expect(importBackupJson(repositories, JSON.stringify(backup))).rejects.toThrow(
+      'Backup file contains invalid records.'
+    );
+    expect(recipes.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a phase-based backup where a wait phase adds water', async () => {
+    const { repositories, recipes } = createRepositories();
+    const backup = {
+      version: 1,
+      exportedAt: '2026-11-27T00:00:00.000Z',
+      brews: [],
+      coffees: [],
+      grinders: [],
+      recipes: [
+        {
+          id: 'recipe-1',
+          name: 'Invalid Wait',
+          method: 'v60',
+          isBuiltIn: false,
+          baseCoffeeGrams: 30,
+          baseWaterGrams: 450,
+          steps: [{ id: 'wait', label: 'Wait', phase: 'Wait', durationSec: 30, targetWaterGrams: 450 }],
         },
       ],
     };

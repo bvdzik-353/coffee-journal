@@ -192,7 +192,7 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
       recipe.author,
       recipe.method,
       `${recipe.baseCoffeeGrams} g / ${recipe.baseWaterGrams} g`,
-      recipe.steps.map((step) => [step.label, step.tip].filter(Boolean).join(' ')).join(' ')
+      recipe.steps.map((step) => [step.phase, step.label, step.tip].filter(Boolean).join(' ')).join(' ')
     );
   };
 

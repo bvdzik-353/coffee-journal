@@ -38,6 +38,58 @@ describe('toSharedRecipes', () => {
     expect(recipes[0].steps[1].pourDurationSec).toBeUndefined();
   });
 
+  it('maps explicit phases and recommended temperature ranges', () => {
+    const entry: CommunityCatalogEntry = {
+      id: 'entry-phases',
+      kind: 'recipe',
+      payload: {
+        name: 'Phased Recipe',
+        method: 'v60',
+        baseCoffeeGrams: 15,
+        baseWaterGrams: 250,
+        waterTempC: 94,
+        waterTempRangeC: { min: 92, max: 96 },
+        steps: [
+          { id: 'bloom', label: 'Bloom', phase: 'Bloom', durationSec: 10, targetWaterGrams: 50 },
+          { id: 'wait', label: 'Wait', phase: 'Wait', durationSec: 20, targetWaterGrams: 50 },
+          { id: 'pour', label: 'Pour', phase: 'Pour', durationSec: 30, targetWaterGrams: 250 },
+        ],
+      },
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+    };
+
+    expect(toSharedRecipes([entry])[0]).toMatchObject({
+      waterTempRangeC: { min: 92, max: 96 },
+      steps: [
+        { phase: 'Bloom' },
+        { phase: 'Wait' },
+        { phase: 'Pour' },
+      ],
+    });
+  });
+
+  it('rejects explicit wait phases that add water', () => {
+    const entry: CommunityCatalogEntry = {
+      id: 'entry-invalid-wait',
+      kind: 'recipe',
+      payload: {
+        name: 'Invalid Wait',
+        method: 'v60',
+        baseCoffeeGrams: 15,
+        baseWaterGrams: 250,
+        steps: [
+          { id: 'bloom', label: 'Bloom', phase: 'Bloom', durationSec: 10, targetWaterGrams: 50 },
+          { id: 'wait', label: 'Wait', phase: 'Wait', durationSec: 20, targetWaterGrams: 250 },
+        ],
+      },
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+    };
+
+    expect(toSharedRecipes([entry])).toHaveLength(0);
+  });
+
   it('ignores non-recipe entries', () => {
     const entry: CommunityCatalogEntry = {
       id: 'entry-2',

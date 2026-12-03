@@ -1,12 +1,20 @@
 export type BrewMethodId = string;
+export const BREW_PHASES = ['Bloom', 'Pour', 'Wait', 'Drawdown'] as const;
+export type BrewPhase = (typeof BREW_PHASES)[number];
+
+export function isBrewPhase(value: unknown): value is BrewPhase {
+  return BREW_PHASES.some((phase) => phase === value);
+}
 
 export type RoastLevel = 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
 
 export interface BrewStep {
   id: string;
   label: string;
+  /** Explicit phase for recipes created with the phase-based editor. */
+  phase?: BrewPhase;
   durationSec: number;
-  /** Active pouring time in seconds (e.g., ~10 g/s for bloom); remaining step time is rest/drawdown. */
+  /** Legacy active pouring time; explicit `phase` recipes use the full duration instead. */
   pourDurationSec?: number;
   /** Cumulative target water weight [g/ml] at the end of this step for the base dose. */
   targetWaterGrams: number;
