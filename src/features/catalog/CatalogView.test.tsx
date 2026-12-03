@@ -82,6 +82,12 @@ function follows(node: HTMLElement, other: HTMLElement): boolean {
   return Boolean(node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
+async function openBeanSection(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  const heading = screen.getByRole('heading', { name });
+  const section = heading.closest('details');
+  if (section && !section.open) await user.click(heading);
+}
+
 describe('GrindersView layout', () => {
   it('shows community grinders, then your grinders, then the add form', () => {
     renderGrinders({ isCloudConfigured: true, isSignedIn: true });
@@ -123,6 +129,9 @@ describe('BeansView layout', () => {
 
     expect(follows(community, savedBeans)).toBe(true);
     expect(follows(savedBeans, addBean)).toBe(true);
+    expect(community.closest('details')).not.toHaveAttribute('open');
+    expect(savedBeans.closest('details')).not.toHaveAttribute('open');
+    expect(addBean.closest('details')).not.toHaveAttribute('open');
   });
 
   it('hides community beans for guests', () => {
@@ -210,6 +219,7 @@ describe('BeansView form', () => {
     const user = userEvent.setup();
     renderBeans();
 
+    await openBeanSection(user, /Add Coffee Bean/);
     await user.click(screen.getByRole('button', { name: /Show Process options/i }));
     await user.click(screen.getByRole('option', { name: /Not specified/i }));
 
@@ -220,6 +230,7 @@ describe('BeansView form', () => {
     const user = userEvent.setup();
     renderBeans();
 
+    await openBeanSection(user, /Add Coffee Bean/);
     expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(2);
 
     const addButton = screen.getByRole('button', { name: /Add note/i });
@@ -243,6 +254,7 @@ describe('BeansView form', () => {
     const user = userEvent.setup();
     renderBeans();
 
+    await openBeanSection(user, /Add Coffee Bean/);
     const addVariety = screen.getByRole('button', { name: 'Add variety' });
     const addRegion = screen.getByRole('button', { name: 'Add region' });
     for (let index = 0; index < 4; index += 1) {
@@ -271,6 +283,7 @@ describe('BeansView form', () => {
     const onRequestSignIn = vi.fn();
     renderBeans({ isCloudConfigured: true, isSignedIn: false, onRequestSignIn });
 
+    await openBeanSection(user, /Add Coffee Bean/);
     await user.click(screen.getByRole('button', { name: /Sign in to submit/i }));
 
     expect(onRequestSignIn).toHaveBeenCalledTimes(1);
@@ -287,6 +300,7 @@ describe('BeansView form', () => {
       onSubmitCoffeeToCommunity,
     });
 
+    await openBeanSection(user, /Add Coffee Bean/);
     await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Guji');
     await user.click(screen.getByRole('button', { name: /Save & add to Community/i }));
 
@@ -307,6 +321,7 @@ describe('BeansView form', () => {
       onSubmitCoffeeToCommunity,
     });
 
+    await openBeanSection(user, /Add Coffee Bean/);
     await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Guji');
     await user.type(screen.getByLabelText(/Roaster/), 'Sey Coffee');
     await user.type(screen.getByLabelText('Process'), 'Washed');
@@ -366,6 +381,7 @@ describe('BeansView form', () => {
       onSubmitCoffeeToCommunity,
     });
 
+    await openBeanSection(user, /Saved Beans/);
     await user.click(screen.getByRole('button', { name: 'Edit Ethiopia Guji' }));
 
     expect(screen.getByText('Edit Coffee Bean')).toBeInTheDocument();
@@ -415,6 +431,7 @@ describe('BeansView form', () => {
     };
     renderBeans({ coffees: [sampleBean] });
 
+    await openBeanSection(user, /Saved Beans/);
     await user.click(screen.getByRole('button', { name: 'Edit Ethiopia Guji' }));
     expect(screen.getByText('Edit Coffee Bean')).toBeInTheDocument();
     expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(2);

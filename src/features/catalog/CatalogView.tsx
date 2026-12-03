@@ -10,6 +10,7 @@ import type { CoffeeBean, Grinder, RoastLevel } from '../../domain/types';
 import type { SharedCoffeeBean, SharedGrinder } from '../../domain/communityCatalog';
 import { CoffeeBeanIcon } from '../../ui/CoffeeBeanIcon';
 import { ComboboxInput } from '../../ui/ComboboxInput';
+import { CollapsibleSection } from '../../ui/CollapsibleSection';
 import { SearchFilter } from '../../ui/SearchFilter';
 import { matchesQuery } from '../../domain/textSearch';
 
@@ -199,6 +200,7 @@ function CatalogView({
   const [isSubmittingBean, setIsSubmittingBean] = useState(false);
   const [beanActionMessage, setBeanActionMessage] = useState('');
   const [editingBean, setEditingBean] = useState<CoffeeBean | null>(null);
+  const [isBeanFormExpanded, setIsBeanFormExpanded] = useState(false);
   const beanDraftIdRef = useRef<string | null>(null);
   const beanFormRef = useRef<HTMLFormElement>(null);
 
@@ -387,6 +389,7 @@ function CatalogView({
     setPersonalNotes('');
     setTastingNotes(createInitialTastingNotes());
     setEditingBean(null);
+    setIsBeanFormExpanded(false);
     beanDraftIdRef.current = null;
   };
 
@@ -435,6 +438,7 @@ function CatalogView({
 
   const handleEditBean = (bean: CoffeeBean) => {
     setEditingBean(bean);
+    setIsBeanFormExpanded(true);
     setBeanName(bean.name);
     setRoaster(bean.roaster ?? '');
     setRoastLevel(bean.roastLevel ?? 'light');
@@ -526,8 +530,8 @@ function CatalogView({
       {view === 'beans' && (
         <>
           {isCloudConfigured && isSignedIn && (
-            <div className="card" style={{ marginBottom: '0.75rem' }}>
-              <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Community Beans</div>
+            <CollapsibleSection title="Community Beans">
+              <div>
               <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
                 <input
                   type="text"
@@ -584,10 +588,10 @@ function CatalogView({
               {communityBeanMessage && (
                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>{communityBeanMessage}</div>
               )}
-            </div>
+              </div>
+            </CollapsibleSection>
           )}
-          <div className="card">
-        <div style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Saved Beans ({filteredBeans.length}{beanQuery.trim() ? ` / ${coffees.length}` : ''})</div>
+          <CollapsibleSection title={`Saved Beans (${filteredBeans.length}${beanQuery.trim() ? ` / ${coffees.length}` : ''})`}>
         <SearchFilter
           label="Search beans"
           placeholder="Search beans..."
@@ -671,14 +675,19 @@ function CatalogView({
             );
           })
         )}
-          </div>
+          </CollapsibleSection>
 
-          <form className="card" onSubmit={handleAddBean} ref={beanFormRef}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.75rem' }}>
-              <CoffeeBeanIcon size={18} />
-              <span>{editingBean ? 'Edit Coffee Bean' : 'Add Coffee Bean'}</span>
-            </div>
-
+          <CollapsibleSection
+            title={
+              <>
+                <CoffeeBeanIcon size={18} />
+                <span>{editingBean ? 'Edit Coffee Bean' : 'Add Coffee Bean'}</span>
+              </>
+            }
+            expanded={isBeanFormExpanded}
+            onExpandedChange={setIsBeanFormExpanded}
+          >
+          <form onSubmit={handleAddBean} ref={beanFormRef}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
               <label style={{ fontWeight: 600 }}>
                 Coffee Name *
@@ -914,6 +923,7 @@ function CatalogView({
               </div>
             )}
           </form>
+          </CollapsibleSection>
         </>
       )}
 

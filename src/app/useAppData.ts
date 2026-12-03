@@ -21,6 +21,7 @@ export interface UseAppDataResult {
   handleDeleteCoffee: (id: string) => Promise<void>;
   handleSaveGrinder: (grinder: Grinder) => Promise<void>;
   handleSaveRecipe: (recipe: BrewRecipe) => Promise<void>;
+  handleDeleteRecipe: (id: string) => Promise<void>;
   handleDeleteGrinder: (id: string) => Promise<void>;
   handleAfterImport: () => Promise<void>;
 }
@@ -105,6 +106,17 @@ export function useAppData({
     setAppError('');
     notifyLocalChange();
   };
+  const handleDeleteRecipe = async (id: string) => {
+    try {
+      await repos.recipes.delete(id);
+      setRecipes(await repos.recipes.getAll());
+      setAppError('');
+      notifyLocalChange();
+    } catch (error) {
+      setAppError(error instanceof Error ? error.message : 'Could not delete recipe.');
+      throw error;
+    }
+  };
   const handleDeleteGrinder = async (id: string) => {
     try {
       await repos.grinders.delete(id);
@@ -169,6 +181,7 @@ export function useAppData({
     handleDeleteCoffee,
     handleSaveGrinder,
     handleSaveRecipe,
+    handleDeleteRecipe,
     handleDeleteGrinder,
     handleAfterImport,
   };

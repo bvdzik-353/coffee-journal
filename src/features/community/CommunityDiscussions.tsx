@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { Trash2 } from 'lucide-react';
+import { CollapsibleSection } from '../../ui/CollapsibleSection';
 import type { CommunityDiscussion, CommunityDiscussionReply } from '../../domain/communityCatalog';
 import {
   addDiscussionReply,
@@ -172,8 +173,8 @@ export function CommunityDiscussions({ user }: CommunityDiscussionsProps) {
   return (
     <div>
       {user ? (
-        <form className="card" onSubmit={(event) => void handleCreate(event)}>
-          <div style={{ fontWeight: 700, marginBottom: '0.65rem' }}>Start a discussion</div>
+        <CollapsibleSection title="Start a discussion">
+        <form onSubmit={(event) => void handleCreate(event)}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.5rem' }}>
             Title
             <input className="input-field" required maxLength={200} value={title}
@@ -191,12 +192,14 @@ export function CommunityDiscussions({ user }: CommunityDiscussionsProps) {
             Discussions are visible to everyone. Admins can remove inappropriate content.
           </p>
         </form>
+        </CollapsibleSection>
       ) : (
-        <p className="card">Browse discussions below. Sign in from Home to start a discussion or reply.</p>
+        <CollapsibleSection title="Community discussions">
+          <p>Browse discussions below. Sign in from Home to start a discussion or reply.</p>
+        </CollapsibleSection>
       )}
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Discussions ({filteredDiscussions.length}{query.trim() ? ` / ${discussions.length}` : ''})</h2>
+      <CollapsibleSection title={`Discussions (${filteredDiscussions.length}${query.trim() ? ` / ${discussions.length}` : ''})`}>
         <SearchFilter
           label="Search discussions"
           placeholder="Search topics..."
@@ -268,7 +271,7 @@ export function CommunityDiscussions({ user }: CommunityDiscussionsProps) {
             </div>
           </article>
         ))}
-      </section>
+      </CollapsibleSection>
 
       {errorMessage && <p role="alert" style={{ color: 'var(--primary)' }}>{errorMessage}</p>}
       {statusMessage && <p role="status" style={{ color: 'var(--accent)' }}>{statusMessage}</p>}

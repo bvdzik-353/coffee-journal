@@ -82,6 +82,7 @@ export function App() {
     handleDeleteCoffee,
     handleSaveGrinder,
     handleSaveRecipe,
+    handleDeleteRecipe,
     handleDeleteGrinder,
     handleAfterImport,
   } = data;
@@ -242,6 +243,7 @@ export function App() {
           recipes={recipes}
           brewMethods={brewMethods}
           onSaveRecipe={handleSaveRecipe}
+          onDeleteRecipe={handleDeleteRecipe}
           communityRecipes={sharedRecipes}
           canSubmitToCommunity={isCloudConfigured && !!authUser}
           onSubmitToCommunity={handleSubmitRecipeToCommunity}

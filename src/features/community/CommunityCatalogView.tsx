@@ -15,8 +15,15 @@ import {
 } from '../../domain/communityCatalog';
 import type { BrewRecipe, CoffeeBean } from '../../domain/types';
 import { isCommunityBeanAdded, normalizeStringList, toLocalCoffeeBeanFromCommunity } from '../../domain/coffeeBean';
-import { communityEntryIdOf, copyRecipeToMine, isRecipeCopyDuplicate } from '../../domain/recipeCopies';
+import {
+  communityEntryIdOf,
+  copyRecipeToMine,
+  hasMatchingRecipeDetails,
+  isRecipeCopyDuplicate,
+  uniqueCopyName,
+} from '../../domain/recipeCopies';
 import { RecipeDetails } from '../../ui/RecipeDetails';
+import { CollapsibleSection } from '../../ui/CollapsibleSection';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import { DEFAULT_RECIPES } from '../../domain/defaultRecipes';
 import {
@@ -261,6 +268,7 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
   };
 
   const handleSubmitRecipe = async (recipe: BrewRecipe) => {
+    if (hasMatchingRecipeDetails(recipe, [...DEFAULT_RECIPES, ...communityRecipes])) return;
     setSubmittingRecipeId(recipe.id);
     setErrorMessage('');
     setStatusMessage('');
@@ -280,7 +288,7 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
   const handleAddRecipeToMine = async (recipe: BrewRecipe) => {
     if (!onSaveRecipe) return;
     const communityEntryId = communityEntryIdOf(recipe, true);
-    const name = recipe.name.trim();
+    const name = uniqueCopyName(recipe.name, [...recipes, ...communityRecipes]);
     if (isRecipeCopyDuplicate({ source: recipe, name, recipes, communityEntryId })) {
       setErrorMessage(`“${name}” is already in your recipes.`);
       setStatusMessage('');
@@ -390,10 +398,10 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
 
       {tab !== 'discussions' && activeKind && activeKind !== 'recipe' && (
         user ? (
-          <form className="card" onSubmit={(event) => void handleSubmit(event)}>
-            <div style={{ fontWeight: 700, marginBottom: '0.65rem' }}>
-              {targetEntryId ? 'Suggest an edit' : `Submit a ${activeKind === 'grinder' ? 'grinder' : 'coffee / bean'}`}
-            </div>
+          <CollapsibleSection
+            title={targetEntryId ? 'Suggest an edit' : `Submit a ${activeKind === 'grinder' ? 'grinder' : 'coffee / bean'}`}
+          >
+          <form onSubmit={(event) => void handleSubmit(event)}>
             {activeKind === 'grinder' ? (
               <div className="recipe-form-grid">
                 <label>
@@ -466,8 +474,11 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
               Submissions and edits are reviewed before appearing publicly. Do not include personal notes or inventory details.
             </p>
           </form>
+          </CollapsibleSection>
         ) : (
-          <p className="card">Browse the catalog below. Sign in from Home to submit entries or suggest edits.</p>
+          <CollapsibleSection title={`Community ${activeKind === 'grinder' ? 'grinders' : 'beans'}`}>
+            <p>Browse the catalog below. Sign in from Home to submit entries or suggest edits.</p>
+          </CollapsibleSection>
         )
       )}
 
@@ -481,8 +492,7 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
             value={query}
             onChange={setQuery}
           />
-          <section className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-In recipes ({filteredBuiltInRecipes.length}{hasQuery ? ` / ${DEFAULT_RECIPES.length}` : ''})</h2>
+          <CollapsibleSection title={`Built-In recipes (${filteredBuiltInRecipes.length}${hasQuery ? ` / ${DEFAULT_RECIPES.length}` : ''})`}>
             {filteredBuiltInRecipes.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
             ) : filteredBuiltInRecipes.map((recipe) => (
@@ -497,11 +507,10 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
                 </button>
               </article>
             ))}
-          </section>
+          </CollapsibleSection>
 
           {user && canSubmitRecipes && (
-            <section className="card">
-              <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Submit your recipes ({filteredLocalCustomRecipes.length}{hasQuery ? ` / ${localCustomRecipes.length}` : ''})</h2>
+            <CollapsibleSection title={`Submit your recipes (${filteredLocalCustomRecipes.length}${hasQuery ? ` / ${localCustomRecipes.length}` : ''})`}>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: 0 }}>
                 Your own recipes appear in community recipes after admin approval.
               </p>
@@ -518,7 +527,8 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
                   <button
                     type="button"
                     className="btn-secondary"
-                    disabled={submittingRecipeId === recipe.id}
+                    disabled={submittingRecipeId === recipe.id || hasMatchingRecipeDetails(recipe, [...DEFAULT_RECIPES, ...communityRecipes])}
+                    title={hasMatchingRecipeDetails(recipe, [...DEFAULT_RECIPES, ...communityRecipes]) ? 'A recipe with these brewing details already exists in built-in or community recipes.' : undefined}
                     onClick={() => void handleSubmitRecipe(recipe)}
                     aria-label={`Submit ${recipe.name} to community`}
                   >
@@ -527,11 +537,10 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
                   </button>
                 </article>
               ))}
-            </section>
+            </CollapsibleSection>
           )}
 
-          <section className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community recipes ({filteredCommunityRecipes.length}{hasQuery ? ` / ${communityRecipes.length}` : ''})</h2>
+          <CollapsibleSection title={`Community recipes (${filteredCommunityRecipes.length}${hasQuery ? ` / ${communityRecipes.length}` : ''})`}>
             {isLoading ? <p role="status">Loading catalog…</p> : communityRecipes.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>No community recipes have been approved yet.</p>
             ) : filteredCommunityRecipes.length === 0 ? (
@@ -561,13 +570,10 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
                 </div>
               </article>
             ))}
-          </section>
+          </CollapsibleSection>
         </div>
       ) : (
-        <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>
-            {tab === 'beans' ? 'Community beans' : 'Community grinders'} ({filteredVisibleEntries.length}{hasQuery ? ` / ${visibleEntries.length}` : ''})
-          </h2>
+        <CollapsibleSection title={`${tab === 'beans' ? 'Community beans' : 'Community grinders'} (${filteredVisibleEntries.length}${hasQuery ? ` / ${visibleEntries.length}` : ''})`}>
           <SearchFilter
             label={tab === 'beans' ? 'Search community beans' : 'Search community grinders'}
             placeholder={tab === 'beans' ? 'Search beans...' : 'Search grinders...'}
@@ -701,12 +707,11 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
               })()}
             </article>
           ))}
-        </section>
+        </CollapsibleSection>
       )}
 
       {user && tab !== 'discussions' && (
-        <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>My submissions ({filteredSubmissions.length}{hasQuery ? ` / ${submissions.length}` : ''})</h2>
+        <CollapsibleSection title={`My submissions (${filteredSubmissions.length}${hasQuery ? ` / ${submissions.length}` : ''})`}>
           {submissions.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>You have not submitted any entries.</p>
           ) : filteredSubmissions.length === 0 ? (
@@ -727,7 +732,7 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
               </div>
             </article>
           ))}
-        </section>
+        </CollapsibleSection>
       )}
 
       {errorMessage && <p role="alert" style={{ color: 'var(--primary)' }}>{errorMessage}</p>}

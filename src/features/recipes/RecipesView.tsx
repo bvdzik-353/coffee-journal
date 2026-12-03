@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Pencil, Plus, Save, Send, X } from 'lucide-react';
+import { Pencil, Plus, Save, Send, Trash2, X } from 'lucide-react';
 import { BREW_PHASES, isBrewPhase, type BrewMethodId, type BrewPhase, type BrewRecipe, type BrewStep } from '../../domain/types';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
 import type { SharedBrewMethod } from '../../domain/communityCatalog';
@@ -8,15 +8,19 @@ import {
   copyRecipeToMine,
   isRecipeCopyDuplicate,
   uniqueCopyName,
+  hasMatchingRecipeDetails,
+  hasRecipeWithName,
 } from '../../domain/recipeCopies';
 import { SearchFilter } from '../../ui/SearchFilter';
 import { RecipeDetails } from '../../ui/RecipeDetails';
+import { CollapsibleSection } from '../../ui/CollapsibleSection';
 import { matchesQuery } from '../../domain/textSearch';
 
 interface RecipesViewProps {
   recipes: BrewRecipe[];
   brewMethods?: SharedBrewMethod[];
   onSaveRecipe: (recipe: BrewRecipe) => Promise<void>;
+  onDeleteRecipe: (id: string) => Promise<void>;
   communityRecipes?: BrewRecipe[];
   canSubmitToCommunity?: boolean;
   onSubmitToCommunity?: (recipe: BrewRecipe) => Promise<void>;
@@ -66,6 +70,7 @@ export function RecipesView({
   recipes,
   brewMethods = DEFAULT_BREW_METHODS,
   onSaveRecipe,
+  onDeleteRecipe,
   communityRecipes = [],
   canSubmitToCommunity = false,
   onSubmitToCommunity,
@@ -83,6 +88,8 @@ export function RecipesView({
   const [steps, setSteps] = useState<RecipeStepForm[]>(() => [createStep()]);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeletingRecipe, setIsDeletingRecipe] = useState<string | null>(null);
+  const [isAddRecipeExpanded, setIsAddRecipeExpanded] = useState(false);
   const [submittingRecipeId, setSubmittingRecipeId] = useState<string | null>(null);
   const [copyingRecipeId, setCopyingRecipeId] = useState<string | null>(null);
   const [expandedCommunityId, setExpandedCommunityId] = useState<string | null>(null);
@@ -94,6 +101,7 @@ export function RecipesView({
 
   const resetForm = () => {
     setEditingRecipeId(null);
+    setIsAddRecipeExpanded(false);
     setName('');
     setAuthor('');
     setMethod('v60');
@@ -110,6 +118,7 @@ export function RecipesView({
   const handleEdit = (recipe: BrewRecipe) => {
     if (recipe.isBuiltIn) return;
     setEditingRecipeId(recipe.id);
+    setIsAddRecipeExpanded(true);
     setName(recipe.name);
     setAuthor(recipe.author ?? '');
     setMethod(recipe.method);
@@ -172,6 +181,15 @@ export function RecipesView({
       !Number.isFinite(baseWaterGrams) || baseWaterGrams <= 0 ||
       (parsedTemp === undefined || !Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 100)) {
       setFormError('Enter a recipe name, positive coffee and water amounts, and a default temperature (0–100°C).');
+      return;
+    }
+    if (
+      hasRecipeWithName(
+        name,
+        [...recipes, ...communityRecipes].filter((recipe) => recipe.id !== editingRecipeId)
+      )
+    ) {
+      setFormError('A recipe with this name already exists.');
       return;
     }
     if (
@@ -293,8 +311,16 @@ export function RecipesView({
   const filteredCommunityRecipes = communityRecipes.filter(matchesRecipe);
   const filteredBuiltInRecipes = builtInRecipes.filter(matchesRecipe);
 
+  const isDuplicateCommunityRecipe = (recipe: BrewRecipe): boolean =>
+    hasMatchingRecipeDetails(recipe, [...builtInRecipes, ...communityRecipes]);
+
   const handleSubmitToCommunity = async (recipe: BrewRecipe) => {
     if (!onSubmitToCommunity) return;
+    if (isDuplicateCommunityRecipe(recipe)) {
+      setActionError('A recipe with these brewing details already exists in built-in or community recipes.');
+      setActionMessage('');
+      return;
+    }
     setSubmittingRecipeId(recipe.id);
     setActionError('');
     setActionMessage('');
@@ -308,10 +334,26 @@ export function RecipesView({
     }
   };
 
+  const handleDeleteRecipe = async (recipe: BrewRecipe) => {
+    if (!window.confirm(`Delete "${recipe.name}"? This cannot be undone.`)) return;
+    setIsDeletingRecipe(recipe.id);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await onDeleteRecipe(recipe.id);
+      if (editingRecipeId === recipe.id) resetForm();
+      setActionMessage(`${recipe.name} deleted.`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not delete recipe.');
+    } finally {
+      setIsDeletingRecipe(null);
+    }
+  };
+
   /** Add a recipe (community or built-in) to "Your recipes" as a custom copy. */
   const handleAddToMine = async (recipe: BrewRecipe, opts: { community?: boolean; name?: string }) => {
     const communityEntryId = opts.community ? communityEntryIdOf(recipe, true) : communityEntryIdOf(recipe);
-    const copyName = (opts.name ?? recipe.name).trim();
+    const copyName = (opts.name ?? uniqueCopyName(recipe.name, [...recipes, ...communityRecipes])).trim();
     if (
       isRecipeCopyDuplicate({
         source: recipe,
@@ -356,8 +398,7 @@ export function RecipesView({
         onChange={setRecipeQuery}
       />
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community Recipes ({filteredCommunityRecipes.length}{recipeQuery.trim() ? ` / ${communityRecipes.length}` : ''})</h2>
+      <CollapsibleSection title={`Community Recipes (${filteredCommunityRecipes.length}${recipeQuery.trim() ? ` / ${communityRecipes.length}` : ''})`}>
         {communityRecipes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No community recipes yet.</p>
         ) : filteredCommunityRecipes.length === 0 ? (
@@ -395,10 +436,9 @@ export function RecipesView({
             </article>
           );
         })}
-      </section>
+      </CollapsibleSection>
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Built-in Recipes ({filteredBuiltInRecipes.length}{recipeQuery.trim() ? ` / ${builtInRecipes.length}` : ''})</h2>
+      <CollapsibleSection title={`Built-in Recipes (${filteredBuiltInRecipes.length}${recipeQuery.trim() ? ` / ${builtInRecipes.length}` : ''})`}>
         {filteredBuiltInRecipes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No matching recipes.</p>
         ) : filteredBuiltInRecipes.map((recipe) => (
@@ -427,7 +467,7 @@ export function RecipesView({
                 type="button"
                 className="btn-secondary"
                 disabled={copyingRecipeId === recipe.id}
-                onClick={() => void handleAddToMine(recipe, { name: uniqueCopyName(recipe.name, recipes) })}
+                onClick={() => void handleAddToMine(recipe, { name: uniqueCopyName(recipe.name, [...recipes, ...communityRecipes]) })}
                 aria-label={`Copy ${recipe.name} to my recipes`}
                 title="Copy to your recipes under a different name"
               >
@@ -437,10 +477,9 @@ export function RecipesView({
             </div>
           </article>
         ))}
-      </section>
+      </CollapsibleSection>
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Your Recipes ({filteredCustomRecipes.length}{recipeQuery.trim() ? ` / ${customRecipes.length}` : ''})</h2>
+      <CollapsibleSection title={`Your Recipes (${filteredCustomRecipes.length}${recipeQuery.trim() ? ` / ${customRecipes.length}` : ''})`}>
         {customRecipes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No custom recipes yet.</p>
         ) : filteredCustomRecipes.length === 0 ? (
@@ -471,7 +510,8 @@ export function RecipesView({
                 <button
                   type="button"
                   className="btn-secondary"
-                  disabled={submittingRecipeId === recipe.id}
+                  disabled={submittingRecipeId === recipe.id || isDuplicateCommunityRecipe(recipe)}
+                  title={isDuplicateCommunityRecipe(recipe) ? 'A recipe with these brewing details already exists in built-in or community recipes.' : undefined}
                   onClick={() => void handleSubmitToCommunity(recipe)}
                   aria-label={`Submit ${recipe.name} to community`}
                 >
@@ -479,15 +519,27 @@ export function RecipesView({
                   <span>{submittingRecipeId === recipe.id ? 'Submitting…' : 'Submit to Community'}</span>
                 </button>
               )}
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isDeletingRecipe === recipe.id}
+                onClick={() => void handleDeleteRecipe(recipe)}
+                aria-label={`Delete ${recipe.name}`}
+                title="Delete recipe"
+              >
+                <Trash2 size={16} />
+              </button>
             </div>
           </article>
         ))}
-      </section>
+      </CollapsibleSection>
 
-      <form className="card" onSubmit={(event) => void handleSubmit(event)}>
-        <div style={{ fontWeight: 700, marginBottom: '0.75rem' }}>
-          {editingRecipeId ? 'Edit Recipe' : 'Add Recipe'}
-        </div>
+      <CollapsibleSection
+        title={editingRecipeId ? 'Edit Recipe' : 'Add Recipe'}
+        expanded={isAddRecipeExpanded}
+        onExpandedChange={setIsAddRecipeExpanded}
+      >
+      <form onSubmit={(event) => void handleSubmit(event)}>
         <div className="recipe-form-grid">
           <label>
             Recipe Name *
@@ -608,6 +660,7 @@ export function RecipesView({
         </div>
         {formError && <p role="alert" style={{ color: 'var(--primary)' }}>{formError}</p>}
       </form>
+      </CollapsibleSection>
     </div>
   );
 }

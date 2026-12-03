@@ -4,6 +4,7 @@ import {
   communityEntryIdOf,
   copyRecipeToMine,
   hasCommunityCopy,
+  hasMatchingRecipeDetails,
   hasRecipeWithName,
   isRecipeCopyDuplicate,
   uniqueCopyName,
@@ -54,6 +55,13 @@ describe('duplicate blocking', () => {
   it('hasRecipeWithName is case-insensitive and trims', () => {
     expect(hasRecipeWithName('  source RECIPE ', [baseRecipe])).toBe(true);
     expect(hasRecipeWithName('other', [baseRecipe])).toBe(false);
+  });
+
+  it('matches full brewing details while ignoring recipe identity and name', () => {
+    const sameDetails = { ...baseRecipe, id: 'other-id', name: 'Another name', author: 'Someone else' };
+    expect(hasMatchingRecipeDetails(baseRecipe, [sameDetails])).toBe(true);
+    expect(hasMatchingRecipeDetails(baseRecipe, [{ ...sameDetails, waterTempC: 94 }])).toBe(false);
+    expect(hasMatchingRecipeDetails(baseRecipe, [{ ...sameDetails, steps: [{ ...baseRecipe.steps[0], durationSec: 60 }] }])).toBe(false);
   });
 
   it('hasCommunityCopy detects existing copy from same community entry', () => {

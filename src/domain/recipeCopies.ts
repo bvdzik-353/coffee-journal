@@ -12,6 +12,33 @@ export function hasRecipeWithName(name: string, recipes: BrewRecipe[]): boolean 
   return recipes.some((recipe) => normalizeRecipeName(recipe.name) === normalized);
 }
 
+function normalizeRecipeText(value: string | undefined): string {
+  return value?.trim().toLowerCase() ?? '';
+}
+
+/** Whether any recipe has the same brewing instructions, regardless of its name or source. */
+export function hasMatchingRecipeDetails(recipe: BrewRecipe, candidates: BrewRecipe[]): boolean {
+  return candidates.some((candidate) =>
+    candidate.method === recipe.method &&
+    candidate.baseCoffeeGrams === recipe.baseCoffeeGrams &&
+    candidate.baseWaterGrams === recipe.baseWaterGrams &&
+    candidate.waterTempC === recipe.waterTempC &&
+    candidate.waterTempRangeC?.min === recipe.waterTempRangeC?.min &&
+    candidate.waterTempRangeC?.max === recipe.waterTempRangeC?.max &&
+    candidate.steps.length === recipe.steps.length &&
+    candidate.steps.every((step, index) => {
+      const comparedStep = recipe.steps[index];
+      return comparedStep !== undefined &&
+        normalizeRecipeText(step.phase ?? step.label) === normalizeRecipeText(comparedStep.phase ?? comparedStep.label) &&
+        normalizeRecipeText(step.label) === normalizeRecipeText(comparedStep.label) &&
+        step.durationSec === comparedStep.durationSec &&
+        step.pourDurationSec === comparedStep.pourDurationSec &&
+        step.targetWaterGrams === comparedStep.targetWaterGrams &&
+        normalizeRecipeText(step.tip) === normalizeRecipeText(comparedStep.tip);
+    })
+  );
+}
+
 /** Whether a custom (non-built-in) recipe already exists that is a copy of this community entry. */
 export function hasCommunityCopy(communityEntryId: string, recipes: BrewRecipe[]): boolean {
   return recipes.some((recipe) => !recipe.isBuiltIn && recipe.communityEntryId === communityEntryId);
