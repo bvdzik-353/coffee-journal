@@ -10,7 +10,30 @@ describe('built-in recipes', () => {
     for (const recipe of DEFAULT_RECIPES) {
       expect(recipe.isBuiltIn).toBe(true);
       expect(recipe.method).toBe('v60');
+      expect(recipe.name).not.toMatch(/\([^)]*\)$/);
+      expect(recipe.author).toBeTruthy();
     }
+  });
+
+  it('stores recipe names separately from authors', () => {
+    const recipesById = new Map(DEFAULT_RECIPES.map((recipe) => [recipe.id, recipe]));
+
+    expect(recipesById.get('builtin-hoffmann-1cup-15g')).toMatchObject({
+      name: 'A Better 1 Cup V60',
+      author: 'James Hoffmann',
+    });
+    expect(recipesById.get('builtin-hoffmann-30g')).toMatchObject({
+      name: 'The Ultimate V60 Technique',
+      author: 'James Hoffmann',
+    });
+    expect(recipesById.get('builtin-hendrick-one-and-done')).toMatchObject({
+      name: 'One and Done',
+      author: 'Lance Hendrick',
+    });
+    expect(recipesById.get('builtin-hendrick-two-and-through')).toMatchObject({
+      name: '2 and Through',
+      author: 'Lance Hendrick',
+    });
   });
 
   it('uses the requested default temperatures and recommendation ranges', () => {

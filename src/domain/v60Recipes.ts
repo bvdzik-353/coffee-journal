@@ -11,7 +11,8 @@ import type { BrewRecipe } from './types';
 export const V60_RECIPES: BrewRecipe[] = [
   {
     id: 'builtin-hoffmann-1cup-15g',
-    name: 'A Better 1 Cup V60 (James Hoffman)',
+    name: 'A Better 1 Cup V60',
+    author: 'James Hoffmann',
     method: 'v60',
     isBuiltIn: true,
     baseCoffeeGrams: 15,
@@ -70,7 +71,8 @@ export const V60_RECIPES: BrewRecipe[] = [
   },
   {
     id: 'builtin-hoffmann-30g',
-    name: 'The Ultimate V60 Technique (James Hoffman)',
+    name: 'The Ultimate V60 Technique',
+    author: 'James Hoffmann',
     method: 'v60',
     isBuiltIn: true,
     baseCoffeeGrams: 30,
@@ -121,7 +123,8 @@ export const V60_RECIPES: BrewRecipe[] = [
   },
   {
     id: 'builtin-hendrick-one-and-done',
-    name: 'One and Done (Lance Hendrick)',
+    name: 'One and Done',
+    author: 'Lance Hendrick',
     method: 'v60',
     isBuiltIn: true,
     baseCoffeeGrams: 15,
@@ -165,7 +168,8 @@ export const V60_RECIPES: BrewRecipe[] = [
   },
   {
     id: 'builtin-hendrick-two-and-through',
-    name: '2 and Through (Lance Hendrick)',
+    name: '2 and Through',
+    author: 'Lance Hendrick',
     method: 'v60',
     isBuiltIn: true,
     baseCoffeeGrams: 30,
