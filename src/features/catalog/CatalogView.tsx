@@ -693,7 +693,7 @@ function CatalogView({
               </label>
 
               <label style={{ fontWeight: 600 }}>
-                Roaster
+                Roaster *
                 <input
                   type="text"
                   placeholder="e.g. Sey Coffee"
@@ -704,7 +704,7 @@ function CatalogView({
               </label>
 
               <label style={{ fontWeight: 600 }}>
-                Roast Level
+                Roast Level *
                 <select
                   className="input-field"
                   value={roastLevel}
@@ -723,36 +723,6 @@ function CatalogView({
                 onChange={setProcess}
                 placeholder="e.g. Washed, Natural"
               />
-
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                  <span style={{ fontWeight: 600 }}>Variety</span>
-                  <button type="button" className="btn-secondary" onClick={() => addBeanValue(setVarieties)}
-                    disabled={varieties.length >= MAX_BEAN_VALUES}>
-                    <Plus size={16} />
-                    <span>Add variety</span>
-                  </button>
-                </div>
-                <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
-                  {varieties.map((field, index) => (
-                    <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <ComboboxInput
-                        label={`Variety ${index + 1}`}
-                        value={field.value}
-                        options={varietyOptions}
-                        onChange={(value) => updateBeanValue(setVarieties, field.id, value)}
-                        placeholder="e.g. 74110, Gesha"
-                      />
-                      {varieties.length > 1 && (
-                        <button type="button" className="btn-secondary" aria-label={`Remove variety ${index + 1}`}
-                          onClick={() => removeBeanValue(setVarieties, field.id)}>
-                          <Trash2 size={16} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
 
               <ComboboxInput
                 label="Country"
@@ -792,16 +762,35 @@ function CatalogView({
                 </div>
               </div>
 
-              <label style={{ fontWeight: 600 }}>
-                Coffee Link (optional)
-                <input
-                  type="url"
-                  placeholder="https://..."
-                  className="input-field"
-                  value={sourceUrl}
-                  onChange={(e) => setSourceUrl(e.target.value)}
-                />
-              </label>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontWeight: 600 }}>Variety</span>
+                  <button type="button" className="btn-secondary" onClick={() => addBeanValue(setVarieties)}
+                    disabled={varieties.length >= MAX_BEAN_VALUES}>
+                    <Plus size={16} />
+                    <span>Add variety</span>
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
+                  {varieties.map((field, index) => (
+                    <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <ComboboxInput
+                        label={`Variety ${index + 1}`}
+                        value={field.value}
+                        options={varietyOptions}
+                        onChange={(value) => updateBeanValue(setVarieties, field.id, value)}
+                        placeholder="e.g. 74110, Gesha"
+                      />
+                      {varieties.length > 1 && (
+                        <button type="button" className="btn-secondary" aria-label={`Remove variety ${index + 1}`}
+                          onClick={() => removeBeanValue(setVarieties, field.id)}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div style={{ marginTop: '0.9rem' }}>
@@ -846,6 +835,17 @@ function CatalogView({
                 Add 2–5 tasting notes. For a community submission use "-" where a value is not known.
               </div>
             </div>
+
+            <label style={{ display: 'block', fontWeight: 600, marginTop: '0.9rem' }}>
+              Coffee Link
+              <input
+                type="url"
+                placeholder="https://..."
+                className="input-field"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+              />
+            </label>
 
             <label style={{ display: 'block', fontWeight: 600, marginTop: '0.9rem' }}>
               Personal Notes

@@ -188,14 +188,22 @@ describe('BeansView form', () => {
   it('shows the new fields without Recommended Method or Continent', () => {
     renderBeans();
 
+    expect(screen.getByText(/Coffee Name \*/)).toBeInTheDocument();
+    expect(screen.getByText('Roaster *')).toBeInTheDocument();
+    expect(screen.getByText('Roast Level *')).toBeInTheDocument();
+    expect(screen.queryByText(/Process \*/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Country \*/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Variety 1')).toBeInTheDocument();
     expect(screen.getByLabelText('Region 1')).toBeInTheDocument();
     expect(screen.getByLabelText('Personal Notes')).toBeInTheDocument();
-    expect(screen.getByLabelText('Coffee Link (optional)')).toHaveAttribute('type', 'url');
+    expect(screen.getByLabelText('Coffee Link')).toHaveAttribute('type', 'url');
     expect(screen.queryByText(/Recommended Method/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Continent/i)).not.toBeInTheDocument();
     expect(follows(screen.getByLabelText('Country'), screen.getByLabelText('Region 1'))).toBe(true);
-    expect(follows(screen.getByText('Tasting Notes'), screen.getByText('Personal Notes'))).toBe(true);
+    expect(follows(screen.getByLabelText('Region 1'), screen.getByLabelText('Variety 1'))).toBe(true);
+    expect(follows(screen.getByLabelText('Variety 1'), screen.getByText('Tasting Notes'))).toBe(true);
+    expect(follows(screen.getByText('Tasting Notes'), screen.getByLabelText('Coffee Link'))).toBe(true);
+    expect(follows(screen.getByLabelText('Coffee Link'), screen.getByText('Personal Notes'))).toBe(true);
   });
 
   it('allows choosing "-" from a field dropdown', async () => {
@@ -300,7 +308,7 @@ describe('BeansView form', () => {
     });
 
     await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Guji');
-    await user.type(screen.getByLabelText('Roaster'), 'Sey Coffee');
+    await user.type(screen.getByLabelText(/Roaster/), 'Sey Coffee');
     await user.type(screen.getByLabelText('Process'), 'Washed');
     await user.type(screen.getByLabelText('Variety 1'), '74110');
     await user.click(screen.getByRole('button', { name: 'Add variety' }));
@@ -362,15 +370,15 @@ describe('BeansView form', () => {
 
     expect(screen.getByText('Edit Coffee Bean')).toBeInTheDocument();
     expect(screen.getByLabelText(/Coffee Name/)).toHaveValue('Ethiopia Guji');
-    expect(screen.getByLabelText('Roaster')).toHaveValue('Sey Coffee');
-    expect(screen.getByLabelText('Roast Level')).toHaveValue('light');
+    expect(screen.getByLabelText(/Roaster/)).toHaveValue('Sey Coffee');
+    expect(screen.getByLabelText(/Roast Level/)).toHaveValue('light');
     expect(screen.getByLabelText('Process')).toHaveValue('Washed');
     expect(screen.getByLabelText('Variety 1')).toHaveValue('74110');
     expect(screen.getByLabelText('Variety 2')).toHaveValue('Heirloom');
     expect(screen.getByLabelText('Country')).toHaveValue('Ethiopia');
     expect(screen.getByLabelText('Region 1')).toHaveValue('Guji');
     expect(screen.getByLabelText('Region 2')).toHaveValue('Sidama');
-    expect(screen.getByLabelText('Coffee Link (optional)')).toHaveValue('https://example.com/coffee');
+    expect(screen.getByLabelText('Coffee Link')).toHaveValue('https://example.com/coffee');
     expect(screen.getByLabelText('Tasting note 1')).toHaveValue('jasmine');
     expect(screen.getByLabelText('Tasting note 2')).toHaveValue('peach');
     expect(screen.getByLabelText('Personal Notes')).toHaveValue('Buy again');
