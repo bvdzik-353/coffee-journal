@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type {
   CommunityCatalogEntry,
+  CommunityCatalogKind,
   CommunityCatalogSubmission,
   CommunityDiscussion,
   CommunityDiscussionReply,
@@ -29,6 +30,7 @@ import {
   reviewCommunityCatalogSubmission,
 } from '../../storage/communityCatalogRepository';
 import { supabase } from '../../storage/supabaseClient';
+import { CollapsibleSection } from '../../ui/CollapsibleSection';
 import { SearchFilter } from '../../ui/SearchFilter';
 import { matchesQuery } from '../../domain/textSearch';
 
@@ -42,6 +44,7 @@ interface AdminRecipeStepForm {
 }
 
 type WaterTemperatureMode = 'single' | 'range';
+type PublishedContentFilter = 'all' | CommunityCatalogKind | 'discussions';
 
 function isRestPhase(phase: BrewPhase): boolean {
   return phase === 'Wait' || phase === 'Drawdown';
@@ -82,6 +85,7 @@ export function AdminReviewView() {
   const [submissionQuery, setSubmissionQuery] = useState('');
   const [entryQuery, setEntryQuery] = useState('');
   const [discussionQuery, setDiscussionQuery] = useState('');
+  const [publishedContentFilter, setPublishedContentFilter] = useState<PublishedContentFilter>('all');
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<'recipe' | 'brew_method' | 'coffee_bean' | null>(null);
   const [editName, setEditName] = useState('');
@@ -509,16 +513,27 @@ export function AdminReviewView() {
     );
   });
 
-  const filteredEntries = entries.filter((entry) => {
+  const availableEntries = entries.filter((entry) => (
+    publishedContentFilter === 'all' || entry.kind === publishedContentFilter
+  ));
+  const filteredEntries = availableEntries.filter((entry) => {
     if (!entryQuery.trim()) return true;
     return matchesQuery(entryQuery, getCatalogEntryLabel(entry), entry.kind.replace('_', ' '), payloadSearchText(entry.payload));
   });
 
-  const filteredDiscussions = discussions.filter((discussion) => {
+  const availableDiscussions = publishedContentFilter === 'all' || publishedContentFilter === 'discussions'
+    ? discussions
+    : [];
+  const filteredDiscussions = availableDiscussions.filter((discussion) => {
     if (!discussionQuery.trim()) return true;
     const replies = repliesByDiscussion[discussion.id] ?? [];
     return matchesQuery(discussionQuery, discussion.title, discussion.body, ...replies.map((reply) => reply.body));
   });
+  const publishedTotal = availableEntries.length + availableDiscussions.length;
+  const publishedCount = filteredEntries.length + filteredDiscussions.length;
+  const hasPublishedSearch =
+    (publishedContentFilter !== 'discussions' && Boolean(entryQuery.trim())) ||
+    ((publishedContentFilter === 'all' || publishedContentFilter === 'discussions') && Boolean(discussionQuery.trim()));
 
   if (!supabase) return <div className="card">Cloud configuration is required for admin review.</div>;
 
@@ -618,11 +633,30 @@ export function AdminReviewView() {
       ))}
       </section>
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Published community entries ({filteredEntries.length}{entryQuery.trim() ? ` / ${entries.length}` : ''})</h2>
-        <SearchFilter label="Search entries" placeholder="Search entries..." value={entryQuery} onChange={setEntryQuery} resultCount={filteredEntries.length} totalCount={entries.length} />
-        {entries.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>No community entries have been published yet.</p>
+      <CollapsibleSection title={`Published community entries (${publishedCount}${hasPublishedSearch ? ` / ${publishedTotal}` : ''})`}>
+        <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.65rem' }}>
+          Content type
+          <select
+            className="input-field"
+            aria-label="Published content type"
+            value={publishedContentFilter}
+            onChange={(event) => setPublishedContentFilter(event.target.value as PublishedContentFilter)}
+          >
+            <option value="all">All</option>
+            <option value="brew_method">Brew methods</option>
+            <option value="coffee_bean">Coffee beans</option>
+            <option value="grinder">Grinders</option>
+            <option value="recipe">Recipes</option>
+            <option value="discussions">Discussions</option>
+          </select>
+        </label>
+        {publishedContentFilter !== 'discussions' && (
+          <SearchFilter label="Search entries" placeholder="Search entries..." value={entryQuery} onChange={setEntryQuery} resultCount={filteredEntries.length} totalCount={availableEntries.length} />
+        )}
+        {publishedContentFilter === 'discussions' ? null : availableEntries.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>
+            {entries.length === 0 ? 'No community entries have been published yet.' : 'No entries in this category.'}
+          </p>
         ) : filteredEntries.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No matching entries.</p>
         ) : filteredEntries.map((entry) => (
@@ -853,46 +887,47 @@ export function AdminReviewView() {
             )}
           </article>
         ))}
-      </section>
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Community discussions ({filteredDiscussions.length}{discussionQuery.trim() ? ` / ${discussions.length}` : ''})</h2>
-        <SearchFilter label="Search discussions" placeholder="Search discussions..." value={discussionQuery} onChange={setDiscussionQuery} resultCount={filteredDiscussions.length} totalCount={discussions.length} />
-        {discussions.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>No discussions yet.</p>
-        ) : filteredDiscussions.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>No matching discussions.</p>
-        ) : filteredDiscussions.map((discussion) => {
-          const replies = repliesByDiscussion[discussion.id] ?? [];
-          return (
-            <article className="recipe-list-item" key={discussion.id}>
-              <div style={{ flex: 1 }}>
-                <strong>{discussion.title}</strong>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>{discussion.body}</div>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>{replies.length} repl{replies.length === 1 ? 'y' : 'ies'}</div>
-                {replies.length > 0 && (
-                  <ul style={{ listStyle: 'none', padding: 0, margin: '0.4rem 0 0' }}>
-                    {replies.map((reply) => (
-                      <li key={reply.id} className="recipe-step" style={{ marginBottom: '0.3rem', padding: '0.4rem', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
-                        <span style={{ whiteSpace: 'pre-wrap' }}>{reply.body}</span>
-                        <button type="button" className="btn-secondary" disabled={busyEntryId === reply.id}
-                          onClick={() => void handleDeleteReply(reply)} aria-label="Delete reply">
-                          <Trash2 size={14} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <button type="button" className="btn-secondary" disabled={busyEntryId === discussion.id}
-                onClick={() => void handleDeleteDiscussion(discussion)} aria-label={`Delete discussion ${discussion.title}`}>
-                <Trash2 size={16} />
-                <span>Delete</span>
-              </button>
-            </article>
-          );
-        })}
-      </section>
+        {(publishedContentFilter === 'all' || publishedContentFilter === 'discussions') && (
+          <>
+            <SearchFilter label="Search discussions" placeholder="Search discussions..." value={discussionQuery} onChange={setDiscussionQuery} resultCount={filteredDiscussions.length} totalCount={availableDiscussions.length} />
+            {availableDiscussions.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No discussions yet.</p>
+            ) : filteredDiscussions.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No matching discussions.</p>
+            ) : filteredDiscussions.map((discussion) => {
+              const replies = repliesByDiscussion[discussion.id] ?? [];
+              return (
+                <article className="recipe-list-item" key={discussion.id}>
+                  <div style={{ flex: 1 }}>
+                    <strong>{discussion.title}</strong>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>{discussion.body}</div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>{replies.length} repl{replies.length === 1 ? 'y' : 'ies'}</div>
+                    {replies.length > 0 && (
+                      <ul style={{ listStyle: 'none', padding: 0, margin: '0.4rem 0 0' }}>
+                        {replies.map((reply) => (
+                          <li key={reply.id} className="recipe-step" style={{ marginBottom: '0.3rem', padding: '0.4rem', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+                            <span style={{ whiteSpace: 'pre-wrap' }}>{reply.body}</span>
+                            <button type="button" className="btn-secondary" disabled={busyEntryId === reply.id}
+                              onClick={() => void handleDeleteReply(reply)} aria-label="Delete reply">
+                              <Trash2 size={14} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <button type="button" className="btn-secondary" disabled={busyEntryId === discussion.id}
+                    onClick={() => void handleDeleteDiscussion(discussion)} aria-label={`Delete discussion ${discussion.title}`}>
+                    <Trash2 size={16} />
+                    <span>Delete</span>
+                  </button>
+                </article>
+              );
+            })}
+          </>
+        )}
+      </CollapsibleSection>
 
       {errorMessage && <p role="alert" style={{ color: 'var(--primary)' }}>{errorMessage}</p>}
       {statusMessage && <p role="status" style={{ color: 'var(--accent)' }}>{statusMessage}</p>}
