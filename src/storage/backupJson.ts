@@ -1,4 +1,5 @@
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../domain/types';
+import { normalizeCoffeeBean } from '../domain/coffeeBean';
 import { parseGrindSetting } from '../domain/grinders';
 import type { AppRepositories } from './repositories';
 
@@ -41,6 +42,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string';
+}
+
+function isOptionalStringList(value: unknown): boolean {
+  return value === undefined ||
+    typeof value === 'string' ||
+    (Array.isArray(value) && value.every((item) => typeof item === 'string'));
 }
 
 function isOptionalFiniteNumber(value: unknown): boolean {
@@ -120,12 +127,12 @@ function isCoffeeBean(value: unknown): value is CoffeeBean {
     isOptionalString(value.roaster) &&
     (value.roastLevel === undefined || roastLevels.includes(String(value.roastLevel))) &&
     isOptionalString(value.process) &&
-    isOptionalString(value.variety) &&
+    isOptionalStringList(value.variety) &&
     Array.isArray(value.tastingNotes) &&
     value.tastingNotes.every((note) => typeof note === 'string') &&
     (value.species === undefined || species.includes(String(value.species))) &&
     isOptionalString(value.country) &&
-    isOptionalString(value.region) &&
+    isOptionalStringList(value.region) &&
     isOptionalString(value.sourceUrl) &&
     isOptionalString(value.personalNotes) &&
     isOptionalString(value.communityEntryId) &&
@@ -203,7 +210,7 @@ export async function importBackupJson(
   }
 
   const brews = parsed.brews.filter(isBrewLogEntry);
-  const coffees = parsed.coffees.filter(isCoffeeBean);
+  const coffees = parsed.coffees.filter(isCoffeeBean).map(normalizeCoffeeBean);
   const grinders = parsed.grinders.filter(isGrinder);
   const recipes = parsed.recipes.filter(isBrewRecipe);
   if (

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Cog, LogIn, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { getGrinderDisplayName } from '../../domain/grinders';
 import {
@@ -32,6 +32,7 @@ interface CatalogViewProps {
 
 const MIN_TASTING_NOTES = 2;
 const MAX_TASTING_NOTES = 5;
+const MAX_BEAN_VALUES = 5;
 
 const BASE_PROCESS_OPTIONS = [
   '-',
@@ -88,6 +89,11 @@ interface TastingNoteField {
   value: string;
 }
 
+interface BeanValueField {
+  id: string;
+  value: string;
+}
+
 function createTastingNote(): TastingNoteField {
   return { id: crypto.randomUUID(), value: '' };
 }
@@ -96,11 +102,22 @@ function createInitialTastingNotes(): TastingNoteField[] {
   return [createTastingNote(), createTastingNote()];
 }
 
-function withSavedOptions(base: string[], saved: Array<string | undefined>): string[] {
+function createBeanValueField(value = ''): BeanValueField {
+  return { id: crypto.randomUUID(), value };
+}
+
+function createInitialBeanValueFields(): BeanValueField[] {
+  return [createBeanValueField()];
+}
+
+function withSavedOptions(base: string[], saved: Array<string | string[] | undefined>): string[] {
   const options = new Set(base);
-  for (const value of saved) {
-    const trimmed = value?.trim();
-    if (trimmed) options.add(trimmed);
+  for (const item of saved) {
+    const values = Array.isArray(item) ? item : [item];
+    for (const value of values) {
+      const trimmed = value?.trim();
+      if (trimmed) options.add(trimmed);
+    }
   }
   return Array.from(options);
 }
@@ -173,9 +190,9 @@ function CatalogView({
   const [roaster, setRoaster] = useState('');
   const [roastLevel, setRoastLevel] = useState<RoastLevel>('light');
   const [process, setProcess] = useState('');
-  const [variety, setVariety] = useState('');
+  const [varieties, setVarieties] = useState<BeanValueField[]>(createInitialBeanValueFields);
   const [country, setCountry] = useState('');
-  const [region, setRegion] = useState('');
+  const [regions, setRegions] = useState<BeanValueField[]>(createInitialBeanValueFields);
   const [sourceUrl, setSourceUrl] = useState('');
   const [personalNotes, setPersonalNotes] = useState('');
   const [tastingNotes, setTastingNotes] = useState<TastingNoteField[]>(createInitialTastingNotes);
@@ -209,9 +226,9 @@ function CatalogView({
       bean.roaster,
       bean.roastLevel ? formatRoastLevel(bean.roastLevel) : undefined,
       bean.country,
-      bean.region,
+      bean.region?.join(', '),
       bean.process,
-      bean.variety,
+      bean.variety?.join(', '),
       bean.personalNotes,
       bean.tastingNotes.join(' ')
     )
@@ -287,9 +304,9 @@ function CatalogView({
         roaster: bean.roaster?.trim() || undefined,
         roastLevel: 'light',
         process: '-',
-        variety: '-',
+        variety: ['-'],
         country: '-',
-        region: '-',
+        region: ['-'],
         sourceUrl: undefined,
         tastingNotes: ['-', '-'],
         personalNotes: undefined,
@@ -339,29 +356,33 @@ function CatalogView({
     return beanDraftIdRef.current;
   };
 
-  const buildBean = (id: string, createdAt: string): CoffeeBean => ({
-    id,
-    name: beanName.trim(),
-    roaster: roaster.trim() || undefined,
-    roastLevel,
-    process: process.trim() || undefined,
-    variety: variety.trim() || undefined,
-    country: country.trim() || undefined,
-    region: region.trim() || undefined,
-    sourceUrl: sourceUrl.trim() || undefined,
-    tastingNotes: tastingNotes.map((note) => note.value.trim()).filter(Boolean),
-    personalNotes: personalNotes.trim() || undefined,
-    createdAt,
-  });
+  const buildBean = (id: string, createdAt: string): CoffeeBean => {
+    const variety = varieties.map((field) => field.value.trim()).filter(Boolean);
+    const region = regions.map((field) => field.value.trim()).filter(Boolean);
+    return {
+      id,
+      name: beanName.trim(),
+      roaster: roaster.trim() || undefined,
+      roastLevel,
+      process: process.trim() || undefined,
+      variety: variety.length ? variety : undefined,
+      country: country.trim() || undefined,
+      region: region.length ? region : undefined,
+      sourceUrl: sourceUrl.trim() || undefined,
+      tastingNotes: tastingNotes.map((note) => note.value.trim()).filter(Boolean),
+      personalNotes: personalNotes.trim() || undefined,
+      createdAt,
+    };
+  };
 
   const resetBeanForm = () => {
     setBeanName('');
     setRoaster('');
     setRoastLevel('light');
     setProcess('');
-    setVariety('');
+    setVarieties(createInitialBeanValueFields());
     setCountry('');
-    setRegion('');
+    setRegions(createInitialBeanValueFields());
     setSourceUrl('');
     setPersonalNotes('');
     setTastingNotes(createInitialTastingNotes());
@@ -387,6 +408,25 @@ function CatalogView({
     );
   };
 
+  const updateBeanValue = (
+    setFields: Dispatch<SetStateAction<BeanValueField[]>>,
+    id: string,
+    value: string
+  ) => {
+    setFields((current) => current.map((field) => field.id === id ? { ...field, value } : field));
+  };
+
+  const addBeanValue = (setFields: Dispatch<SetStateAction<BeanValueField[]>>) => {
+    setFields((current) => current.length >= MAX_BEAN_VALUES ? current : [...current, createBeanValueField()]);
+  };
+
+  const removeBeanValue = (
+    setFields: Dispatch<SetStateAction<BeanValueField[]>>,
+    id: string
+  ) => {
+    setFields((current) => current.length <= 1 ? current : current.filter((field) => field.id !== id));
+  };
+
   const handleCancelEdit = () => {
     resetBeanForm();
     setFormError('');
@@ -399,9 +439,9 @@ function CatalogView({
     setRoaster(bean.roaster ?? '');
     setRoastLevel(bean.roastLevel ?? 'light');
     setProcess(bean.process ?? '');
-    setVariety(bean.variety ?? '');
+    setVarieties((bean.variety?.length ? bean.variety : ['']).map((value) => createBeanValueField(value)));
     setCountry(bean.country ?? '');
-    setRegion(bean.region ?? '');
+    setRegions((bean.region?.length ? bean.region : ['']).map((value) => createBeanValueField(value)));
     setSourceUrl(bean.sourceUrl ?? '');
     setPersonalNotes(bean.personalNotes ?? '');
 
@@ -583,9 +623,9 @@ function CatalogView({
                     {[
                       bean.roastLevel ? `Roast: ${formatRoastLevel(bean.roastLevel)}` : undefined,
                       bean.country,
-                      bean.region,
+                      ...(bean.region ?? []),
                       bean.process,
-                      bean.variety,
+                      ...(bean.variety ?? []),
                     ].filter(Boolean).join(' • ')}
                   </div>
                   {bean.tastingNotes.length > 0 && (
@@ -684,13 +724,35 @@ function CatalogView({
                 placeholder="e.g. Washed, Natural"
               />
 
-              <ComboboxInput
-                label="Variety"
-                value={variety}
-                options={varietyOptions}
-                onChange={setVariety}
-                placeholder="e.g. 74110, Gesha"
-              />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontWeight: 600 }}>Variety</span>
+                  <button type="button" className="btn-secondary" onClick={() => addBeanValue(setVarieties)}
+                    disabled={varieties.length >= MAX_BEAN_VALUES}>
+                    <Plus size={16} />
+                    <span>Add variety</span>
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
+                  {varieties.map((field, index) => (
+                    <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <ComboboxInput
+                        label={`Variety ${index + 1}`}
+                        value={field.value}
+                        options={varietyOptions}
+                        onChange={(value) => updateBeanValue(setVarieties, field.id, value)}
+                        placeholder="e.g. 74110, Gesha"
+                      />
+                      {varieties.length > 1 && (
+                        <button type="button" className="btn-secondary" aria-label={`Remove variety ${index + 1}`}
+                          onClick={() => removeBeanValue(setVarieties, field.id)}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
 
               <ComboboxInput
                 label="Country"
@@ -700,13 +762,35 @@ function CatalogView({
                 placeholder="e.g. Ethiopia"
               />
 
-              <ComboboxInput
-                label="Region"
-                value={region}
-                options={regionOptions}
-                onChange={setRegion}
-                placeholder="e.g. Guji"
-              />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontWeight: 600 }}>Region</span>
+                  <button type="button" className="btn-secondary" onClick={() => addBeanValue(setRegions)}
+                    disabled={regions.length >= MAX_BEAN_VALUES}>
+                    <Plus size={16} />
+                    <span>Add region</span>
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.4rem' }}>
+                  {regions.map((field, index) => (
+                    <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <ComboboxInput
+                        label={`Region ${index + 1}`}
+                        value={field.value}
+                        options={regionOptions}
+                        onChange={(value) => updateBeanValue(setRegions, field.id, value)}
+                        placeholder="e.g. Guji"
+                      />
+                      {regions.length > 1 && (
+                        <button type="button" className="btn-secondary" aria-label={`Remove region ${index + 1}`}
+                          onClick={() => removeBeanValue(setRegions, field.id)}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
 
               <label style={{ fontWeight: 600 }}>
                 Coffee Link (optional)

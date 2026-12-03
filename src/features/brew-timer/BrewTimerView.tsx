@@ -327,7 +327,14 @@ export function BrewTimerView({
   const coffeeOptions: SearchableSelectOption[] = coffees.map((c) => ({
     id: c.id,
     label: `${c.name} ${c.roaster ? `(${c.roaster})` : ''}`.trim(),
-    keywords: [c.roaster ?? '', c.country ?? '', c.region ?? '', c.variety ?? '', c.process ?? '', c.tastingNotes.join(' ')].filter(Boolean),
+    keywords: [
+      c.roaster ?? '',
+      c.country ?? '',
+      ...(c.region ?? []),
+      ...(c.variety ?? []),
+      c.process ?? '',
+      c.tastingNotes.join(' '),
+    ].filter(Boolean),
   }));
 
   const grinderOptions: SearchableSelectOption[] = grinders.map((grinder) => ({

@@ -15,9 +15,9 @@ const completeBean: CoffeeBean = {
   roaster: 'Sey Coffee',
   roastLevel: 'light',
   process: 'Washed',
-  variety: '74110',
+  variety: ['74110', 'Heirloom'],
   country: 'Ethiopia',
-  region: 'Guji',
+  region: ['Guji', 'Sidama'],
   tastingNotes: ['jasmine', 'peach'],
   sourceUrl: 'https://example.com/coffee',
   personalNotes: 'Buy again',
@@ -34,9 +34,9 @@ describe('getCoffeeBeanCommunityMissingFields', () => {
       ...completeBean,
       roaster: '-',
       process: '-',
-      variety: '-',
+      variety: ['-'],
       country: '-',
-      region: '-',
+      region: ['-'],
       tastingNotes: ['-'],
     };
 
@@ -73,9 +73,9 @@ describe('toCommunityCoffeeBeanPayload', () => {
       roaster: 'Sey Coffee',
       roast_level: 'light',
       process: 'Washed',
-      variety: '74110',
+      variety: ['74110', 'Heirloom'],
       country: 'Ethiopia',
-      region: 'Guji',
+      region: ['Guji', 'Sidama'],
       tasting_notes: ['jasmine', 'peach'],
       source_url: 'https://example.com/coffee',
     });
@@ -87,12 +87,12 @@ describe('toCommunityCoffeeBeanPayload', () => {
     const payload = toCommunityCoffeeBeanPayload({
       ...completeBean,
       name: '  Ethiopia Guji  ',
-      region: '  Guji  ',
+      region: [' Guji ', ' Sidama '],
       tastingNotes: [' jasmine ', '', '  '],
     });
 
     expect(payload.name).toBe('Ethiopia Guji');
-    expect(payload.region).toBe('Guji');
+    expect(payload.region).toEqual(['Guji', 'Sidama']);
     expect(payload.tasting_notes).toEqual(['jasmine']);
   });
 });
@@ -133,14 +133,25 @@ describe('toLocalCoffeeBeanFromCommunity', () => {
       roaster: 'Sey Coffee',
       roastLevel: 'light',
       process: 'Washed',
-      variety: '74110',
+      variety: ['74110'],
       country: 'Ethiopia',
-      region: 'Guji',
+      region: ['Guji'],
       tastingNotes: ['jasmine', 'peach'],
       sourceUrl: 'https://example.com/coffee',
       communityEntryId: 'community-bean-1',
       createdAt: '2026-02-02T00:00:00.000Z',
     });
+  });
+
+  it('accepts multiple community varieties and regions', () => {
+    const bean = toLocalCoffeeBeanFromCommunity(
+      { ...communityBeanEntry, payload: { ...communityBeanEntry.payload, variety: ['74110', 'Heirloom'], region: ['Guji', 'Sidama'] } },
+      'new-id',
+      '2026-02-02T00:00:00.000Z'
+    );
+
+    expect(bean.variety).toEqual(['74110', 'Heirloom']);
+    expect(bean.region).toEqual(['Guji', 'Sidama']);
   });
 
   it('does not carry over personal notes and drops invalid values', () => {

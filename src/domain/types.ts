@@ -48,11 +48,11 @@ export interface CoffeeBean {
   roaster?: string;
   roastLevel?: RoastLevel;
   process?: string;
-  variety?: string;
+  variety?: string[];
   tastingNotes: string[];
   species?: 'Arabica' | 'Robusta' | 'Liberica' | 'Blend';
   country?: string;
-  region?: string;
+  region?: string[];
   sourceUrl?: string;
   /** Private notes; never included in community submissions. */
   personalNotes?: string;

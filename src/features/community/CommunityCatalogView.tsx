@@ -14,7 +14,7 @@ import {
   toSharedRecipes,
 } from '../../domain/communityCatalog';
 import type { BrewRecipe, CoffeeBean } from '../../domain/types';
-import { isCommunityBeanAdded, toLocalCoffeeBeanFromCommunity } from '../../domain/coffeeBean';
+import { isCommunityBeanAdded, normalizeStringList, toLocalCoffeeBeanFromCommunity } from '../../domain/coffeeBean';
 import { communityEntryIdOf, copyRecipeToMine, isRecipeCopyDuplicate } from '../../domain/recipeCopies';
 import { RecipeDetails } from '../../ui/RecipeDetails';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
@@ -86,7 +86,7 @@ function entryPayloadToFields(entry: CommunityCatalogEntry) {
     type: entry.payload.type === 'electric' ? 'electric' as const : 'hand' as const,
     roaster: typeof entry.payload.roaster === 'string' ? entry.payload.roaster : '',
     country: typeof entry.payload.country === 'string' ? entry.payload.country : '',
-    variety: typeof entry.payload.variety === 'string' ? entry.payload.variety : '',
+    variety: normalizeStringList(entry.payload.variety).join(', '),
     process: typeof entry.payload.process === 'string' ? entry.payload.process : '',
     sourceUrl: typeof entry.payload.source_url === 'string' ? entry.payload.source_url : '',
   };
@@ -226,7 +226,7 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
         name: fields.name.trim(),
         roaster: fields.roaster.trim() || undefined,
         country: fields.country.trim() || undefined,
-        variety: fields.variety.trim() || undefined,
+        variety: normalizeStringList(fields.variety.split(/\r?\n|,/)),
         process: fields.process.trim() || undefined,
         source_url: fields.sourceUrl.trim() || undefined,
       };
@@ -594,9 +594,9 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
                     {[
                       typeof entry.payload.roast_level === 'string' ? `Roast: ${entry.payload.roast_level}` : undefined,
                       typeof entry.payload.country === 'string' ? entry.payload.country : undefined,
-                      typeof entry.payload.region === 'string' ? entry.payload.region : undefined,
+                      normalizeStringList(entry.payload.region).join(', '),
                       typeof entry.payload.process === 'string' ? entry.payload.process : undefined,
-                      typeof entry.payload.variety === 'string' ? entry.payload.variety : undefined,
+                      normalizeStringList(entry.payload.variety).join(', '),
                     ].filter(Boolean).join(' · ')}
                   </div>
                 )}

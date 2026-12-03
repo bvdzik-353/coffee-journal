@@ -71,6 +71,46 @@ describe('importBackupJson', () => {
     );
   });
 
+  it('normalizes legacy scalar and list bean varieties and regions when importing', async () => {
+    const { repositories, coffees } = createRepositories();
+    const backup = {
+      version: 1,
+      exportedAt: '2026-11-27T00:00:00.000Z',
+      brews: [],
+      coffees: [
+        {
+          id: 'coffee-1',
+          name: 'Ethiopia',
+          variety: '74110',
+          region: 'Guji',
+          tastingNotes: [],
+          createdAt: '2026-11-27T00:00:00.000Z',
+        },
+        {
+          id: 'coffee-2',
+          name: 'Kenya',
+          variety: ['  SL28 ', '', 'SL34'],
+          region: ['Nyeri', 'Kirinyaga'],
+          tastingNotes: [],
+          createdAt: '2026-11-27T00:00:00.000Z',
+        },
+      ],
+      grinders: [],
+      recipes: [],
+    };
+
+    await importBackupJson(repositories, JSON.stringify(backup));
+
+    expect(coffees.save).toHaveBeenCalledWith(expect.objectContaining({
+      variety: ['74110'],
+      region: ['Guji'],
+    }));
+    expect(coffees.save).toHaveBeenCalledWith(expect.objectContaining({
+      variety: ['SL28', 'SL34'],
+      region: ['Nyeri', 'Kirinyaga'],
+    }));
+  });
+
   it('imports a recipe with a valid recommended water temperature range', async () => {
     const { repositories, recipes } = createRepositories();
     const backup = {

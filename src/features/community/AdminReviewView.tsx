@@ -8,7 +8,7 @@ import type {
 } from '../../domain/communityCatalog';
 import { getCatalogEntryLabel } from '../../domain/communityCatalog';
 import { DEFAULT_BREW_METHODS } from '../../domain/brewMethods';
-import { ROAST_LEVEL_OPTIONS } from '../../domain/coffeeBean';
+import { normalizeStringList, ROAST_LEVEL_OPTIONS } from '../../domain/coffeeBean';
 import type { BrewMethodId } from '../../domain/types';
 import {
   adminDeleteCommunityDiscussion,
@@ -162,8 +162,8 @@ export function AdminReviewView() {
       setEditBeanRoaster(typeof payload.roaster === 'string' ? payload.roaster : '');
       setEditBeanRoastLevel(typeof payload.roast_level === 'string' ? payload.roast_level : 'light');
       setEditBeanCountry(typeof payload.country === 'string' ? payload.country : '');
-      setEditBeanRegion(typeof payload.region === 'string' ? payload.region : '');
-      setEditBeanVariety(typeof payload.variety === 'string' ? payload.variety : '');
+      setEditBeanRegion(normalizeStringList(payload.region).join('\n'));
+      setEditBeanVariety(normalizeStringList(payload.variety).join('\n'));
       setEditBeanProcess(typeof payload.process === 'string' ? payload.process : '');
       setEditBeanTastingNotes(
         Array.isArray(payload.tasting_notes)
@@ -325,8 +325,8 @@ export function AdminReviewView() {
         roaster: editBeanRoaster.trim() || undefined,
         roast_level: editBeanRoastLevel,
         country: editBeanCountry.trim() || undefined,
-        region: editBeanRegion.trim() || undefined,
-        variety: editBeanVariety.trim() || undefined,
+        region: normalizeStringList(editBeanRegion.split(/\r?\n|,/)),
+        variety: normalizeStringList(editBeanVariety.split(/\r?\n|,/)),
         process: editBeanProcess.trim() || undefined,
         tasting_notes: editBeanTastingNotes
           .split(/\r?\n|,/)
@@ -664,11 +664,11 @@ export function AdminReviewView() {
                     </label>
                     <label>
                       Region
-                      <input className="input-field" value={editBeanRegion} onChange={(event) => setEditBeanRegion(event.target.value)} />
+                      <textarea className="input-field" rows={2} value={editBeanRegion} onChange={(event) => setEditBeanRegion(event.target.value)} />
                     </label>
                     <label>
                       Variety
-                      <input className="input-field" value={editBeanVariety} onChange={(event) => setEditBeanVariety(event.target.value)} />
+                      <textarea className="input-field" rows={2} value={editBeanVariety} onChange={(event) => setEditBeanVariety(event.target.value)} />
                     </label>
                     <label>
                       Process

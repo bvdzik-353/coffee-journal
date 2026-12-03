@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RECIPES } from '../domain/defaultRecipes';
-import type { BrewRecipe, Grinder } from '../domain/types';
+import type { BrewRecipe, CoffeeBean, Grinder } from '../domain/types';
 import {
   applySyncedRecord,
   createLocalRepositories,
@@ -21,6 +21,30 @@ function grinder(id: string, model = 'Test Model'): Grinder {
 }
 
 describe('account-scoped IndexedDB repositories', () => {
+  it('normalizes legacy scalar bean values when reading IndexedDB', async () => {
+    const userId = crypto.randomUUID();
+    const dbName = `coffee-journal-db-user-${userId}`;
+    const repositories = createLocalRepositories(userId);
+    await repositories.coffees.getAll();
+
+    const raw = await openDB(dbName, 2);
+    const legacyBean = {
+      id: 'legacy-bean',
+      name: 'Ethiopia',
+      variety: '74110',
+      region: 'Guji',
+      tastingNotes: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    await raw.put('coffees', legacyBean);
+    raw.close();
+
+    expect(await repositories.coffees.getById(legacyBean.id)).toMatchObject({
+      variety: ['74110'],
+      region: ['Guji'],
+    } satisfies Partial<CoffeeBean>);
+  });
+
   it('isolates each account and queues local changes for sync', async () => {
     const userId = crypto.randomUUID();
     const otherUserId = crypto.randomUUID();

@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DEFAULT_RECIPES } from '../domain/v60Recipes';
+import { normalizeCoffeeBean } from '../domain/coffeeBean';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../domain/types';
 import type {
   AppRepositories,
@@ -213,14 +214,15 @@ class IndexedDbCoffeeRepository implements CoffeeRepository {
   async getAll(): Promise<CoffeeBean[]> {
     const db = await getDb(this.dbName);
     const items = await db.getAll('coffees');
-    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return items.map(normalizeCoffeeBean).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   async getById(id: string): Promise<CoffeeBean | undefined> {
-    return (await getDb(this.dbName)).get('coffees', id);
+    const bean = await (await getDb(this.dbName)).get('coffees', id);
+    return bean ? normalizeCoffeeBean(bean) : undefined;
   }
   async save(bean: CoffeeBean): Promise<void> {
     const db = await getDb(this.dbName);
-    const record = { ...bean, updatedAt: new Date().toISOString() };
+    const record = { ...normalizeCoffeeBean(bean), updatedAt: new Date().toISOString() };
     if (this.userId) {
       const tx = db.transaction(['coffees', 'syncQueue'], 'readwrite');
       await tx.objectStore('coffees').put(record);
@@ -341,6 +343,9 @@ export function createLocalRepositories(userId?: string): AppRepositories {
 export async function getSyncQueue(userId: string): Promise<SyncQueueItem[]> {
   const db = await getDb(userDatabaseName(userId));
   return (await db.getAllFromIndex('syncQueue', 'by-user', userId))
+    .map((item) => item.recordType === 'coffees' && item.record && 'tastingNotes' in item.record
+      ? { ...item, record: normalizeCoffeeBean(item.record) }
+      : item)
     .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
 }
 
@@ -369,7 +374,7 @@ export async function applySyncedRecord(
         break;
       case 'coffees':
         if (!('tastingNotes' in record)) throw new Error('Invalid synced coffee record.');
-        await db.put('coffees', record);
+        await db.put('coffees', normalizeCoffeeBean(record));
         break;
       case 'grinders':
         if (!('type' in record) || !('createdAt' in record)) throw new Error('Invalid synced grinder record.');

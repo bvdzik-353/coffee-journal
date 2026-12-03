@@ -17,6 +17,24 @@ function hasValue(value: string | undefined): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+export function normalizeStringList(value: unknown): string[] {
+  const values = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
+  return values
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function normalizeCoffeeBean(bean: CoffeeBean): CoffeeBean {
+  const variety = normalizeStringList(bean.variety);
+  const region = normalizeStringList(bean.region);
+  return {
+    ...bean,
+    variety: variety.length > 0 ? variety : undefined,
+    region: region.length > 0 ? region : undefined,
+  };
+}
+
 /**
  * Fields that must be filled before a coffee bean can be submitted to the
  * public community catalog. A literal "-" is accepted for values that are
@@ -28,9 +46,9 @@ export function getCoffeeBeanCommunityMissingFields(bean: CoffeeBean): string[] 
   if (!hasValue(bean.roaster)) missing.push('Roaster');
   if (!bean.roastLevel) missing.push('Roast Level');
   if (!hasValue(bean.process)) missing.push('Process');
-  if (!hasValue(bean.variety)) missing.push('Variety');
+  if (!bean.variety?.some(hasValue)) missing.push('Variety');
   if (!hasValue(bean.country)) missing.push('Country');
-  if (!hasValue(bean.region)) missing.push('Region');
+  if (!bean.region?.some(hasValue)) missing.push('Region');
   if (!bean.tastingNotes.some((note) => hasValue(note))) missing.push('Tasting Notes');
   return missing;
 }
@@ -45,9 +63,9 @@ export function toCommunityCoffeeBeanPayload(bean: CoffeeBean): Record<string, u
     roaster: bean.roaster?.trim() || undefined,
     roast_level: bean.roastLevel,
     process: bean.process?.trim() || undefined,
-    variety: bean.variety?.trim() || undefined,
+    variety: normalizeStringList(bean.variety),
     country: bean.country?.trim() || undefined,
-    region: bean.region?.trim() || undefined,
+    region: normalizeStringList(bean.region),
     tasting_notes: bean.tastingNotes.map((note) => note.trim()).filter(Boolean),
     source_url: bean.sourceUrl?.trim() || undefined,
   };
@@ -85,9 +103,9 @@ export function toLocalCoffeeBeanFromCommunity(
     roaster: optionalString(payload.roaster),
     roastLevel: toRoastLevel(payload.roast_level),
     process: optionalString(payload.process),
-    variety: optionalString(payload.variety),
+    variety: normalizeStringList(payload.variety),
     country: optionalString(payload.country),
-    region: optionalString(payload.region),
+    region: normalizeStringList(payload.region),
     sourceUrl: optionalString(payload.source_url),
     tastingNotes,
     communityEntryId: entry.id,

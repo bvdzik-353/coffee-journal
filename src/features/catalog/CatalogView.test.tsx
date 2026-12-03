@@ -188,12 +188,13 @@ describe('BeansView form', () => {
   it('shows the new fields without Recommended Method or Continent', () => {
     renderBeans();
 
-    expect(screen.getByLabelText('Region')).toBeInTheDocument();
+    expect(screen.getByLabelText('Variety 1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Region 1')).toBeInTheDocument();
     expect(screen.getByLabelText('Personal Notes')).toBeInTheDocument();
     expect(screen.getByLabelText('Coffee Link (optional)')).toHaveAttribute('type', 'url');
     expect(screen.queryByText(/Recommended Method/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Continent/i)).not.toBeInTheDocument();
-    expect(follows(screen.getByLabelText('Country'), screen.getByLabelText('Region'))).toBe(true);
+    expect(follows(screen.getByLabelText('Country'), screen.getByLabelText('Region 1'))).toBe(true);
     expect(follows(screen.getByText('Tasting Notes'), screen.getByText('Personal Notes'))).toBe(true);
   });
 
@@ -228,6 +229,33 @@ describe('BeansView form', () => {
     await user.click(screen.getByRole('button', { name: /Remove tasting note 1/i }));
     expect(screen.getAllByLabelText(/^Tasting note \d+$/)).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /Remove tasting note/i })).not.toBeInTheDocument();
+  });
+
+  it('allows up to five varieties and regions, then removes entries down to one', async () => {
+    const user = userEvent.setup();
+    renderBeans();
+
+    const addVariety = screen.getByRole('button', { name: 'Add variety' });
+    const addRegion = screen.getByRole('button', { name: 'Add region' });
+    for (let index = 0; index < 4; index += 1) {
+      await user.click(addVariety);
+      await user.click(addRegion);
+    }
+
+    expect(screen.getAllByLabelText(/^Variety \d+$/)).toHaveLength(5);
+    expect(screen.getAllByLabelText(/^Region \d+$/)).toHaveLength(5);
+    expect(addVariety).toBeDisabled();
+    expect(addRegion).toBeDisabled();
+
+    for (let index = 0; index < 4; index += 1) {
+      await user.click(screen.getByRole('button', { name: 'Remove variety 1' }));
+      await user.click(screen.getByRole('button', { name: 'Remove region 1' }));
+    }
+
+    expect(screen.getAllByLabelText(/^Variety \d+$/)).toHaveLength(1);
+    expect(screen.getAllByLabelText(/^Region \d+$/)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Remove variety/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Remove region/ })).not.toBeInTheDocument();
   });
 
   it('offers a sign-in action to guests', async () => {
@@ -274,9 +302,13 @@ describe('BeansView form', () => {
     await user.type(screen.getByLabelText(/Coffee Name/), 'Ethiopia Guji');
     await user.type(screen.getByLabelText('Roaster'), 'Sey Coffee');
     await user.type(screen.getByLabelText('Process'), 'Washed');
-    await user.type(screen.getByLabelText('Variety'), '74110');
+    await user.type(screen.getByLabelText('Variety 1'), '74110');
+    await user.click(screen.getByRole('button', { name: 'Add variety' }));
+    await user.type(screen.getByLabelText('Variety 2'), 'Gesha');
     await user.type(screen.getByLabelText('Country'), 'Ethiopia');
-    await user.type(screen.getByLabelText('Region'), 'Guji');
+    await user.type(screen.getByLabelText('Region 1'), 'Guji');
+    await user.click(screen.getByRole('button', { name: 'Add region' }));
+    await user.type(screen.getByLabelText('Region 2'), 'Sidama');
     await user.type(screen.getByLabelText('Tasting note 1'), 'jasmine');
     await user.type(screen.getByLabelText('Personal Notes'), 'Private note');
     await user.click(screen.getByRole('button', { name: /Save & add to Community/i }));
@@ -290,9 +322,9 @@ describe('BeansView form', () => {
       roaster: 'Sey Coffee',
       roastLevel: 'light',
       process: 'Washed',
-      variety: '74110',
+      variety: ['74110', 'Gesha'],
       country: 'Ethiopia',
-      region: 'Guji',
+      region: ['Guji', 'Sidama'],
       tastingNotes: ['jasmine'],
       personalNotes: 'Private note',
     });
@@ -310,9 +342,9 @@ describe('BeansView form', () => {
       roaster: 'Sey Coffee',
       roastLevel: 'light',
       process: 'Washed',
-      variety: '74110',
+      variety: ['74110', 'Heirloom'],
       country: 'Ethiopia',
-      region: 'Guji',
+      region: ['Guji', 'Sidama'],
       sourceUrl: 'https://example.com/coffee',
       tastingNotes: ['jasmine', 'peach'],
       personalNotes: 'Buy again',
@@ -333,9 +365,11 @@ describe('BeansView form', () => {
     expect(screen.getByLabelText('Roaster')).toHaveValue('Sey Coffee');
     expect(screen.getByLabelText('Roast Level')).toHaveValue('light');
     expect(screen.getByLabelText('Process')).toHaveValue('Washed');
-    expect(screen.getByLabelText('Variety')).toHaveValue('74110');
+    expect(screen.getByLabelText('Variety 1')).toHaveValue('74110');
+    expect(screen.getByLabelText('Variety 2')).toHaveValue('Heirloom');
     expect(screen.getByLabelText('Country')).toHaveValue('Ethiopia');
-    expect(screen.getByLabelText('Region')).toHaveValue('Guji');
+    expect(screen.getByLabelText('Region 1')).toHaveValue('Guji');
+    expect(screen.getByLabelText('Region 2')).toHaveValue('Sidama');
     expect(screen.getByLabelText('Coffee Link (optional)')).toHaveValue('https://example.com/coffee');
     expect(screen.getByLabelText('Tasting note 1')).toHaveValue('jasmine');
     expect(screen.getByLabelText('Tasting note 2')).toHaveValue('peach');
@@ -354,7 +388,7 @@ describe('BeansView form', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         name: 'Ethiopia Supremo',
         roaster: 'Sey Coffee',
-        region: 'Guji',
+        region: ['Guji', 'Sidama'],
         tastingNotes: ['jasmine', 'peach'],
         personalNotes: 'Buy again',
       })

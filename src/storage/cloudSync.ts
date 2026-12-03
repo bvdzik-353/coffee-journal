@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BrewLogEntry, BrewRecipe, CoffeeBean, Grinder } from '../domain/types';
+import { normalizeCoffeeBean } from '../domain/coffeeBean';
 import type { AppRepositories } from './repositories';
 import {
   applySyncedRecord,
@@ -125,7 +126,10 @@ export async function syncUserRecords(
   ]);
   if (error) throw error;
 
-  const remoteRecords = data ?? [];
+  const remoteRecords = (data ?? []).map((record) => {
+    if (record.record_type !== 'coffees' || !record.record || !('tastingNotes' in record.record)) return record;
+    return { ...record, record: normalizeCoffeeBean(record.record) };
+  });
   const remoteByKey = new Map(remoteRecords.map((record) => [makeKey(record.record_type, record.record_id), record]));
   const baselineByKey = new Map(baselines.map((baseline) => [makeKey(baseline.recordType, baseline.recordId), baseline]));
   const queuedByKey = new Map<string, SyncQueueItem[]>();
