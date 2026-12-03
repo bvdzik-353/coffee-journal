@@ -587,47 +587,77 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
           ) : filteredVisibleEntries.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>No matching entries.</p>
           ) : filteredVisibleEntries.map((entry) => (
-            <article className="recipe-list-item" key={entry.id}>
-              <div>
-                <strong>{getCatalogEntryLabel(entry)}</strong>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                  {entry.kind.replace('_', ' ')}
-                  {entry.kind === 'grinder' && typeof entry.payload.type === 'string' ? ` · ${entry.payload.type}` : ''}
-                  {entry.kind === 'coffee_bean' && typeof entry.payload.roaster === 'string' ? ` · ${entry.payload.roaster}` : ''}
+            <article
+              className="recipe-list-item"
+              key={entry.id}
+              style={entry.kind === 'coffee_bean' ? { flexDirection: 'column', alignItems: 'stretch' } : undefined}
+            >
+              <div
+                className={entry.kind === 'coffee_bean' ? 'community-bean-header' : undefined}
+                style={entry.kind === 'coffee_bean'
+                  ? { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }
+                  : undefined}
+              >
+                <div style={entry.kind === 'coffee_bean' ? { flex: '1 1 15rem', minWidth: 0 } : undefined}>
+                  <strong>{getCatalogEntryLabel(entry)}</strong>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                    {entry.kind.replace('_', ' ')}
+                    {entry.kind === 'grinder' && typeof entry.payload.type === 'string' ? ` · ${entry.payload.type}` : ''}
+                    {entry.kind === 'coffee_bean' && typeof entry.payload.roaster === 'string' ? ` · ${entry.payload.roaster}` : ''}
+                  </div>
+                  {entry.kind === 'coffee_bean' && (
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                      {[
+                        typeof entry.payload.roast_level === 'string' ? `Roast: ${entry.payload.roast_level}` : undefined,
+                        typeof entry.payload.country === 'string' ? entry.payload.country : undefined,
+                        normalizeStringList(entry.payload.region).join(', '),
+                        typeof entry.payload.process === 'string' ? entry.payload.process : undefined,
+                        normalizeStringList(entry.payload.variety).join(', '),
+                      ].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  {entry.kind === 'coffee_bean' && Array.isArray(entry.payload.tasting_notes) && (
+                    <div style={{ marginTop: '0.3rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      {entry.payload.tasting_notes
+                        .filter((note): note is string => typeof note === 'string')
+                        .map((note, index) => (
+                          <span className="badge" key={`${note}-${index}`}>{note}</span>
+                        ))}
+                    </div>
+                  )}
                 </div>
                 {entry.kind === 'coffee_bean' && (
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                    {[
-                      typeof entry.payload.roast_level === 'string' ? `Roast: ${entry.payload.roast_level}` : undefined,
-                      typeof entry.payload.country === 'string' ? entry.payload.country : undefined,
-                      normalizeStringList(entry.payload.region).join(', '),
-                      typeof entry.payload.process === 'string' ? entry.payload.process : undefined,
-                      normalizeStringList(entry.payload.variety).join(', '),
-                    ].filter(Boolean).join(' · ')}
+                  <div
+                    role="group"
+                    aria-label={ratingCounts[entry.id] > 0
+                      ? `Average rating ${coffeeAverages[entry.id].toFixed(1)} out of ${COMMUNITY_RATING_MAX}, ${ratingCounts[entry.id]} ratings`
+                      : 'No ratings yet'}
+                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: '0 1 12rem', textAlign: 'right' }}
+                  >
+                    <strong style={{ fontSize: '1.2rem', fontWeight: 700, lineHeight: 1.2 }}>
+                      {ratingCounts[entry.id] > 0
+                        ? `${coffeeAverages[entry.id].toFixed(1)}/${COMMUNITY_RATING_MAX}`
+                        : 'No ratings yet'}
+                    </strong>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 600 }}>
+                      {ratingCounts[entry.id] > 0
+                        ? `Average · ${ratingCounts[entry.id]} ratings`
+                        : `Be the first to rate · ${COMMUNITY_RATING_MIN}–${COMMUNITY_RATING_MAX}`}
+                    </span>
                   </div>
                 )}
-                {entry.kind === 'coffee_bean' && Array.isArray(entry.payload.tasting_notes) && (
-                  <div style={{ marginTop: '0.3rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                    {entry.payload.tasting_notes
-                      .filter((note): note is string => typeof note === 'string')
-                      .map((note, index) => (
-                        <span className="badge" key={`${note}-${index}`}>{note}</span>
-                      ))}
-                  </div>
+                {user && entry.kind === 'coffee_bean' && (
+                  <button type="button" className="btn-secondary" onClick={() => handleEdit(entry)}
+                    aria-label={`Suggest an edit to ${getCatalogEntryLabel(entry)}`}>
+                    <Pencil size={16} />
+                  </button>
                 )}
               </div>
-              {user && (
+              {user && entry.kind !== 'coffee_bean' && (
                 <button type="button" className="btn-secondary" onClick={() => handleEdit(entry)}
                   aria-label={`Suggest an edit to ${getCatalogEntryLabel(entry)}`}>
                   <Pencil size={16} />
                 </button>
-              )}
-              {entry.kind === 'coffee_bean' && (
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: '0.35rem' }}>
-                  {ratingCounts[entry.id] > 0
-                    ? `Average rating: ${coffeeAverages[entry.id].toFixed(1)}/${COMMUNITY_RATING_MAX} (${ratingCounts[entry.id]})`
-                    : `No ratings yet. Be the first to rate it on a ${COMMUNITY_RATING_MIN}–${COMMUNITY_RATING_MAX} scale.`}
-                </div>
               )}
               {entry.kind === 'coffee_bean' && (() => {
                 const canRate = !!user && isCommunityBeanAdded(entry, coffees);
@@ -676,15 +706,15 @@ export function CommunityCatalogView({ user, recipes, coffees, canSubmitRecipes,
                           onChange={(value) => setDraft({ rating: value })}
                           disabled={isSaving}
                         />
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                          <input
-                            className="input-field"
-                            style={{ flex: '1 1 12rem' }}
-                            value={noteValue}
-                            onChange={(event) => setDraft({ note: event.target.value })}
-                            placeholder="Note (optional)"
-                            aria-label={`Rating note for ${getCatalogEntryLabel(entry)}`}
-                          />
+                        <input
+                          className="input-field"
+                          style={{ width: '100%' }}
+                          value={noteValue}
+                          onChange={(event) => setDraft({ note: event.target.value })}
+                          placeholder="Note (optional)"
+                          aria-label={`Rating note for ${getCatalogEntryLabel(entry)}`}
+                        />
+                        <div>
                           <button
                             type="button"
                             className="btn-secondary"
