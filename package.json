@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
-    "@tanstack/react-virtual": "^3.14.28",
+    "@tanstack/react-virtual": "^3.14.31",
     "idb": "^8.0.4",
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",
